@@ -7,12 +7,15 @@ import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import { BookingCard } from "@/components/BookingCard";
 import { ScheduleMap } from "@/components/ScheduleMap";
+import { RosterView } from "@/components/RosterView";
 import { CalendarFrame, CalendarLegend, DotStrip, MonthTiles, type DayTileData } from "@/components/MonthCalendar";
 import { heatColor, monthDays, monthTitle } from "@/domain/calendarGrid";
 import { appAlert } from "@/components/Dialog";
+import { NoticeChips } from "@/components/NoticeBits";
 import { cancelBooking, listMyBookings, listSiteBookings, type StaffBooking } from "@/api/client";
 import { addDays, bookingTime, isPastDay, mondayOf, dateKey, dayHeading, groupByDay, mapsUrl, parseDateKey } from "@/domain/schedule";
 import { useCanBook, useScheduleOn } from "@/features/schedule";
+import { useCanPostNotices, useNoticeCalendar, useNoticeboardOn } from "@/features/noticeboard";
 import { useHomePath } from "@/features/roles";
 import { useSmartClean } from "@/features/store";
 import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
@@ -22,12 +25,16 @@ const AHEAD_DAYS = 30;
 /** When and where a person is booked, as a list or on a map. Managers can also see everyone's bookings and book people. */
 export default function ScheduleScreen() {
   useThemeVersion(); // re-render with the new colours when the theme changes
-  const { state } = useSmartClean();
+  const { state, currentUser } = useSmartClean();
   const on = useScheduleOn();
   const canBook = useCanBook();
   const homePath = useHomePath();
   const [scope, setScope] = useState<"mine" | "all">("mine");
-  const [view, setView] = useState<"list" | "map" | "calendar">("list");
+  // The phone has no remembered pick: it opens on the view management set for the person's site, else the list.
+  const [ownView, setView] = useState<"list" | "map" | "calendar" | "roster" | null>(null);
+  const mySite = state.sites.find((x) => x.active && currentUser?.siteIds?.includes(x.id)) ?? state.sites.find((x) => x.active);
+  const siteView = mySite?.scheduleView && (mySite.scheduleView !== "roster" || canBook) ? mySite.scheduleView : null;
+  const view = ownView ?? siteView ?? "list";
   const [monthStart, setMonthStart] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [pickedDay, setPickedDay] = useState(() => dateKey(new Date()));
   const [bookings, setBookings] = useState<StaffBooking[] | null>(null);
@@ -55,6 +62,18 @@ export default function ScheduleScreen() {
       if (on) void load();
     }, [on, load]),
   );
+
+  // Dated notices for the same window the bookings cover, shown on their days.
+  const noticeRange = useMemo(() => {
+    const gridStart = mondayOf(monthStart);
+    return view === "calendar"
+      ? { start: dateKey(gridStart), end: dateKey(addDays(gridStart, 41)) }
+      : { start: dateKey(new Date()), end: dateKey(addDays(new Date(), AHEAD_DAYS)) };
+  }, [view, monthStart]);
+  const notices = useNoticeCalendar(noticeRange.start, noticeRange.end);
+  const noticeboardOn = useNoticeboardOn();
+  const canPostNotice = useCanPostNotices();
+  const openNotice = (id: string) => router.push(`/notice/${id}` as never);
 
   const groups = useMemo(() => groupByDay(bookings ?? []), [bookings]);
   const activeDay = mapDay && groups.some((g) => g.date === mapDay) ? mapDay : (groups[0]?.date ?? null);
@@ -114,7 +133,7 @@ export default function ScheduleScreen() {
         </View>
       )}
       <View style={styles.seg}>
-        {([["list", "List", "list-outline"], ["calendar", "Calendar", "calendar-outline"], ["map", "Map", "map-outline"]] as const).map(([k, label, icon]) => (
+        {([["list", "List", "list-outline"], ["calendar", "Calendar", "calendar-outline"], ["map", "Map", "map-outline"], ...(canBook ? [["roster", "Roster", "people-outline"] as const] : [])] as const).map(([k, label, icon]) => (
           <Pressable key={k} style={[styles.segItem, view === k && styles.segOn]} onPress={() => setView(k)} accessibilityRole="button" accessibilityState={{ selected: view === k }}>
             <Ionicons name={icon} size={16} color={view === k ? colors.white : colors.mutedForeground} />
             <Text style={[styles.segText, view === k && styles.segTextOn]}>{label}</Text>
@@ -122,15 +141,22 @@ export default function ScheduleScreen() {
         ))}
       </View>
       {canBook && <Button onPress={() => router.push("/schedule-book" as never)}>Book staff</Button>}
+      {canBook && (
+        <Button variant="outline" onPress={() => router.push("/schedule-report" as never)}>
+          Schedule reports
+        </Button>
+      )}
 
-      {!bookings && <ActivityIndicator color={colors.primary} />}
-      {bookings && view !== "calendar" && groups.length === 0 && (
+      {!bookings && view !== "roster" && <ActivityIndicator color={colors.primary} />}
+      {bookings && view !== "calendar" && view !== "roster" && groups.length === 0 && (
         <Card>
           <Text style={styles.muted}>
             {scope === "all" ? "No one is booked in the next 30 days." : "You are not booked for anything in the next 30 days."}
           </Text>
         </Card>
       )}
+
+      {view === "roster" && canBook && <RosterView />}
 
       {bookings && groups.length > 0 && view === "map" && (
         <>
@@ -184,7 +210,20 @@ export default function ScheduleScreen() {
             />
           </CalendarFrame>
           <Text style={styles.dayHeading}>{dayHeading(pickedDay)}</Text>
+          <NoticeChips entries={notices.get(pickedDay)} onOpen={openNotice} />
           {canBook && !isPastDay(pickedDay) && <Button onPress={() => router.push(`/schedule-book?date=${pickedDay}` as never)}>Book staff on this day</Button>}
+          {noticeboardOn && canPostNotice && !isPastDay(pickedDay) && (
+            <Button
+              variant="outline"
+              icon={<Ionicons name="megaphone-outline" size={18} color={colors.primary} />}
+              onPress={() => {
+                const booked = [...new Set((bookings ?? []).filter((b) => b.date === pickedDay && b.status !== "cancelled").map((b) => b.userId))];
+                router.push(`/notice-new?date=${pickedDay}${booked.length ? `&people=${booked.join(",")}` : ""}` as never);
+              }}
+            >
+              Add a notice for this day
+            </Button>
+          )}
           {isPastDay(pickedDay) && <Text style={styles.muted}>This day has passed, so it can be viewed but not changed.</Text>}
           {(bookings ?? []).filter((b) => b.date === pickedDay && b.status !== "cancelled").map(renderCard)}
           {bookings && !(bookings ?? []).some((b) => b.date === pickedDay && b.status !== "cancelled") && (
@@ -194,10 +233,11 @@ export default function ScheduleScreen() {
       )}
 
       {bookings && view === "list" &&
-        groups.map((g) => (
-          <View key={g.date} style={styles.day}>
-            <Text style={styles.dayHeading}>{dayHeading(g.date)}</Text>
-            {g.items.map(renderCard)}
+        [...new Set([...groups.map((g) => g.date), ...notices.keys()])].sort().map((date) => (
+          <View key={date} style={styles.day}>
+            <Text style={styles.dayHeading}>{dayHeading(date)}</Text>
+            <NoticeChips entries={notices.get(date)} onOpen={openNotice} />
+            {(groups.find((g) => g.date === date)?.items ?? []).map(renderCard)}
           </View>
         ))}
     </Screen>

@@ -60,6 +60,17 @@ export interface WorkflowPolicy {
     requireGeofence: boolean;
     /** Clock people out when they leave the site radius and back in when they return. */
     autoClock?: { enabled: boolean; graceMinutes: number; overtimeCheck: boolean };
+    /** Proof of presence while clocked in: how long a silent phone is tolerated, and how often the web app asks "still on site?". */
+    presence?: { enabled: boolean; gapMinutes: number; checkInMinutes: number };
+    /** How strictly a day is read against its schedule, in minutes (set by an org admin). */
+    punctuality?: {
+      lateGraceMinutes: number;
+      earlyLeaveGraceMinutes: number;
+      outsideShiftMinutes: number;
+      autoCloseGraceMinutes: number;
+      missedClockInMinutes: number;
+      overtimeLeadMinutes: number;
+    };
   };
   tasks: {
     enabled: boolean;
@@ -405,6 +416,8 @@ export interface Site {
   // banner and the backend's late clock-in watchdog
   // (app/services/attendance_watchdog.py).
   workingHours?: { start: string; end: string };
+  /** The view the schedule opens on for this site, set by management on the web app. */
+  scheduleView?: "list" | "calendar" | "map" | "roster" | null;
   /** workingHours with the shifts that run on from them counted (Day into Night ends when Night does). */
   effectiveWorkingHours?: { start: string; end: string };
   /** The site's named shifts (Day, Night...), for the home card. */
@@ -463,6 +476,7 @@ export interface BrandingTheme {
   light?: ThemeColors;
   dark?: ThemeColors;
   fonts?: { heading?: string; body?: string };
+  cards?: { pattern?: "none" | "stripes"; logoWatermark?: boolean };
 }
 
 export interface TenantBranding {
@@ -522,7 +536,7 @@ export interface Location {
   // "table" is a restaurant-style seating location a waiter claims via
   // TableSession, added additively alongside the original cleaner-room
   // types rather than replacing any of them - see TableSession.
-  type: "reception" | "bathroom" | "boardroom" | "kitchen" | "office" | "stockroom" | "table";
+  type: "reception" | "bathroom" | "boardroom" | "kitchen" | "office" | "stockroom" | "table" | "bar" | "play_area" | "patio" | "cold_room" | "counter" | "scullery";
   qr: string;
   // Which floor this room belongs to (matches a SiteFloorProfile.name on
   // the site's layout) - undefined for a location whose site has no
@@ -886,8 +900,25 @@ export interface StockConversion {
   baseQty: number;
 }
 
+/** One stock tab, or one separable action, that a person can be given. */
+export type StockGrantKey =
+  | "overview"
+  | "restock"
+  | "issue"
+  | "receive"
+  | "count"
+  | "loans"
+  | "layout"
+  | "history"
+  | "settings"
+  | "countApprove"
+  | "issueApprove";
+
 /** What the signed-in person may do with stock. */
 export interface StockAccess {
+  /** Which tabs and actions this person has. The stock screen builds itself from this. */
+  tabs: Record<StockGrantKey, boolean>;
+  /** Derived from `tabs`, for code written before per-tab access. */
   issue: boolean;
   keep: boolean;
   manage: boolean;
@@ -1052,4 +1083,105 @@ export interface TableOrderLineDecision {
   action: "accept" | "decline";
   qty?: number;
   reason?: string;
+}
+
+// ---- Task workflows ----
+// A task made from a manager-built design: each item has its own person who signs it off, then the
+// supervisor signs the whole task off. Mirrors the web app's lib/smartclean/types.ts and the backend's
+// app/services/task_workflows.py. The builder is web-only, so only what a task carries is here.
+
+export type TaskWorkflowItemType = "check" | "photo" | "text" | "note" | "confirm" | "scan" | "measurement";
+
+/** "tick" records a time only; the others follow the task sign-off rules (typed name, drawn signature, both). */
+export type TaskSignoffMode = "tick" | "name" | "signature" | "name_and_signature";
+
+export interface TaskWorkflowItem {
+  id: string;
+  type: TaskWorkflowItemType;
+  label: string;
+  helpText: string;
+  required: boolean;
+  config: Record<string, unknown>;
+  assigneeRole: string | null;
+  signoff: { mode: TaskSignoffMode; requireNameMatch: boolean } | null;
+}
+
+export interface TaskWorkflowSettings {
+  itemSignoffMode: TaskSignoffMode;
+  supervisorSignoffMode: TaskSignoffMode;
+  requireNameMatch: boolean;
+}
+
+/** One item's state on a workflow task (the task's checklist entry). */
+export interface WorkflowItemState {
+  id: string;
+  label: string;
+  type: "workflow_item";
+  itemType: TaskWorkflowItemType;
+  helpText: string;
+  required: boolean;
+  config: Record<string, unknown>;
+  assigneeRole: string | null;
+  done: boolean;
+  assigneeId: string;
+  assigneeName: string;
+  plannedAssigneeId: string;
+  content: { value?: string | number | boolean; filePaths?: string[]; scan?: { value: string; name?: string } } | null;
+  signoff: {
+    name: string | null;
+    mode: TaskSignoffMode;
+    path: string | null;
+    width: number | null;
+    height: number | null;
+    signedAt: string;
+  } | null;
+  signedAt: string | null;
+  signedBy: string | null;
+  signedByName: string | null;
+  returned: boolean;
+  returnNote: string | null;
+  /** True while this person's sign-off is saved on the phone and not yet sent. */
+  pendingSign?: boolean;
+}
+
+export interface WorkflowReplacement {
+  itemIds: string[];
+  fromUserIds: string[];
+  fromNames: string[];
+  toUserId: string;
+  toName: string;
+  reason: string;
+  byUserId: string;
+  byName: string;
+  at: string;
+  booked: boolean;
+  bookingId: string | null;
+}
+
+/** A person who could do the work on a day: booked in the Schedule first, then everyone else at the site. */
+export interface WorkflowCandidate {
+  id: string;
+  name: string;
+  role: string;
+  onLeave: boolean;
+  itemCount: number;
+  bookingId: string | null;
+  startTime: string | null;
+  endTime: string | null;
+}
+
+export interface WorkflowCandidates {
+  day: string;
+  booked: WorkflowCandidate[];
+  others: WorkflowCandidate[];
+}
+
+/** What a person sends when signing an item (the same shapes order verification uses). */
+export interface WorkflowSignPayload {
+  value?: string | boolean;
+  filePaths?: string[];
+  scan?: { value: string; name?: string };
+  signoff?: { name?: string; signature?: { strokes: number[][][]; width: number; height: number } };
+  actionAt?: string;
+  offlineRecorded?: boolean;
 }

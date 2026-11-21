@@ -7,12 +7,14 @@ import { installBrandFonts, ThemeProvider, useTheme } from "@/theme";
 import { useApplyBrandTheme } from "@/services/branding";
 import { DialogHost } from "@/components/Dialog";
 import { UpdateRequiredGate } from "@/components/UpdateBanner";
+import { AccountBlockedGate } from "@/components/AccountBlockedGate";
 import { useAppUpdateWatcher } from "@/features/appUpdate";
 import { usePushRegistration } from "@/features/pushNotifications";
 import { useDeviceHealthReporting } from "@/features/deviceHealth";
 import { useEvidenceUploader } from "@/features/evidenceUploader";
 import { useRememberLocation } from "@/features/lastLocation";
 import { useGeofenceClock } from "@/features/geofenceClock";
+import { usePresenceReporting } from "@/features/presence";
 import { OvertimePrompt } from "@/components/OvertimePrompt";
 import { TourOverlay } from "@/components/TourOverlay";
 
@@ -36,6 +38,7 @@ export default function RootLayout() {
           <ThemedStatusBar />
           <Stack screenOptions={{ headerShown: false }} />
           <UpdateRequiredGate />
+          <AccountBlockedGate />
           <OvertimePrompt />
           <TourOverlay />
           <DialogHost />
@@ -61,6 +64,8 @@ function PushNotificationsBridge() {
   useRememberLocation();
   // Clocks people out when they leave their site and back in when they return, if their site uses it.
   useGeofenceClock();
+  // Reports where the phone is while clocked in, so a silent phone is noticed.
+  usePresenceReporting();
   return null;
 }
 

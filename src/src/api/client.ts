@@ -1,4 +1,6 @@
 import Constants from "expo-constants";
+import { isDefinitiveRefreshRejection } from "@/domain/refreshRejection";
+import type { VerificationStep, buildAnswers as buildVerificationAnswers } from "@/domain/verification";
 import type {
   AirbnbTurnover,
   Asset,
@@ -41,6 +43,8 @@ import type {
   TableSessionClaimResult,
   Tenant,
   WaiterSessionEndReason,
+  WorkflowCandidates,
+  WorkflowSignPayload,
 } from "@/types/smartclean";
 import { formatTime } from "@/services/formatDateTime";
 
@@ -102,6 +106,9 @@ export interface BackendBootstrap {
   tagColors?: Record<string, string>;
   /** Field-staff role definitions. Optional so a build running against an older backend still type-checks. */
   staffRoles?: StaffRole[];
+  /** This person's saved home-screen layouts. Absent from an older backend; null when their role has no
+   * customisable home. The phone keeps its own copy and only replaces it when a rev is newer. */
+  homeLayout?: ServerHomeLayouts | null;
   users: DemoUser[];
   sites: Site[];
   locations: Location[];
@@ -120,6 +127,61 @@ export interface BackendBootstrap {
   stock?: StockItem[];
   assets?: Asset[];
 }
+
+/** One saved home layout as the server holds it. `rev` rises on every write; `locked` means an administrator set it. */
+export interface ServerHomeLayout {
+  layout: unknown;
+  rev: number;
+  locked: boolean;
+  setBy?: string | null;
+  updatedAt?: string;
+}
+export type ServerHomeLayouts = { phone?: ServerHomeLayout | null; desktop?: ServerHomeLayout | null };
+
+/** The counts behind the operations cards. A block the person cannot see is absent from the answer. */
+export const getHomeSummary = (token: string, blocks: string[]) =>
+  request<import("@/domain/homeSummary").HomeSummaryData & { generatedAt?: string }>(
+    `/home/summary?blocks=${encodeURIComponent(blocks.join(","))}`,
+    {},
+    token,
+  );
+
+export const putMyHomeLayout = (token: string, layout: unknown) =>
+  request<{ homeLayout: ServerHomeLayout }>(
+    "/me/home-layout",
+    { method: "PUT", body: JSON.stringify({ surface: "phone", layout }) },
+    token,
+  );
+export const resetMyHomeLayout = (token: string) =>
+  request<void>("/me/home-layout?surface=phone", { method: "DELETE" }, token);
+
+/** Someone else's home layout (the phone one): an organisation admin arranging an operations or site manager's... */
+export const getUserHomeLayout = (token: string, userId: string) =>
+  request<{ homeLayout: ServerHomeLayout | null }>(`/users/${userId}/home-layout?surface=phone`, {}, token);
+export const putUserHomeLayout = (token: string, userId: string, layout: unknown, locked: boolean) =>
+  request<{ homeLayout: ServerHomeLayout }>(
+    `/users/${userId}/home-layout`,
+    { method: "PUT", body: JSON.stringify({ surface: "phone", layout, locked }) },
+    token,
+  );
+export const resetUserHomeLayout = (token: string, userId: string) =>
+  request<void>(`/users/${userId}/home-layout?surface=phone`, { method: "DELETE" }, token);
+
+/** ...and the platform operator doing the same for any person in any customer organisation. */
+export const getPlatformHomeLayout = (token: string, tenantId: string, userId: string) =>
+  request<{ homeLayout: ServerHomeLayout | null }>(
+    `/platform/organisations/${tenantId}/users/${userId}/home-layout?surface=phone`,
+    {},
+    token,
+  );
+export const putPlatformHomeLayout = (token: string, tenantId: string, userId: string, layout: unknown, locked: boolean) =>
+  request<{ homeLayout: ServerHomeLayout }>(
+    `/platform/organisations/${tenantId}/users/${userId}/home-layout`,
+    { method: "PUT", body: JSON.stringify({ surface: "phone", layout, locked }) },
+    token,
+  );
+export const resetPlatformHomeLayout = (token: string, tenantId: string, userId: string) =>
+  request<void>(`/platform/organisations/${tenantId}/users/${userId}/home-layout?surface=phone`, { method: "DELETE" }, token);
 
 export async function loginToBackend(username: string, password: string) {
   const auth = await request<{
@@ -222,6 +284,11 @@ export function setSessionHandlers(handlers: typeof sessionHandlers) {
   sessionHandlers = handlers;
 }
 
+/** False in a headless background task, where nothing owns the session and a caller must renew it itself. */
+export function hasSessionHandlers(): boolean {
+  return sessionHandlers !== null;
+}
+
 let refreshInFlight: Promise<string | null> | null = null;
 
 // The session a refresh just produced, until the provider has re-rendered
@@ -281,10 +348,11 @@ async function refreshAccessToken(): Promise<string | null> {
     } catch (error) {
       // Only a server that says the refresh token is dead ends the session. A
       // dropped connection or a server hiccup must not sign the person out.
-      if (
-        error instanceof ApiError &&
-        (error.status === 401 || error.status === 403)
-      ) {
+      // The server says a dead refresh token is 409, not 401, so any definitive 4xx counts.
+      // A suspended or cancelled organisation refuses the refresh with a 402: the blocked gate explains it, so
+      // the session is not wiped silently (request() has already told the store).
+      if (error instanceof SubscriptionError && error.code === "subscription_inactive") return null;
+      if (isDefinitiveRefreshRejection(error)) {
         sessionHandlers?.onRefreshFailed();
       }
       return null;
@@ -417,6 +485,15 @@ export class SubscriptionError extends ApiError {
   get isModuleLocked(): boolean {
     return this.code === "module_locked";
   }
+}
+
+/** The sentence to show when signing in fails. A suspended organisation's refusal also names who to contact. */
+export function signInErrorMessage(error: unknown, fallback = "Login failed"): string {
+  if (error instanceof SubscriptionError && error.code === "subscription_inactive") {
+    const email = typeof error.detail?.billingEmail === "string" ? error.detail.billingEmail : null;
+    return email ? `${error.message} Contact ${email} to restore access.` : error.message;
+  }
+  return error instanceof Error ? error.message : fallback;
 }
 
 /** Shared non-OK handling, so any call site that cannot go through
@@ -588,6 +665,27 @@ export interface ClockPayload {
   offlineRecorded?: boolean;
 }
 
+/** One location heartbeat while clocked in. The server decides whether it is on site. */
+export interface PresenceSamplePayload {
+  latitude?: number;
+  longitude?: number;
+  accuracy?: number;
+  source: "native_bg" | "native_fg";
+  /** What the phone says about its own location access. */
+  permission: "always" | "foreground" | "denied" | "off" | "unknown";
+  mocked?: boolean;
+  /** ISO time the fix was taken, for samples that waited for a connection. */
+  capturedAt: string;
+}
+
+export function sendPresence(accessToken: string, samples: PresenceSamplePayload[]) {
+  return request<{ recorded: number; reopened: boolean }>(
+    "/attendance/presence",
+    { method: "POST", body: JSON.stringify({ samples }) },
+    accessToken,
+  );
+}
+
 export function clockIn(accessToken: string, payload: ClockPayload) {
   return request<Record<string, unknown>>(
     "/attendance/clock-in",
@@ -630,6 +728,120 @@ export function getMyAttendanceDays(
 ) {
   return request<AttendanceDay[]>(
     `/attendance/my-history?start=${start}&end=${end}`,
+    {},
+    accessToken,
+  );
+}
+
+/** One stretch on site within a day. */
+export interface TimesheetSegment {
+  id: string;
+  startedAt: string;
+  endedAt?: string | null;
+  startMethod?: string | null;
+  endMethod?: string | null;
+  endReason?: string | null;
+}
+
+/** One manager correction to a day, kept with its reason. */
+export interface TimesheetAmendment {
+  id: string;
+  field: "clock_in_at" | "clock_out_at";
+  previousValue?: string | null;
+  newValue?: string | null;
+  reason: string;
+  actorName?: string | null;
+  createdAt: string;
+}
+
+/** One person's day on the manager timesheet. The server sends null (not absent) for a time that has not happened. */
+export interface TimesheetDay {
+  id: string;
+  userId: string;
+  userName?: string | null;
+  siteId: string;
+  siteName?: string | null;
+  /** Local calendar day, "YYYY-MM-DD". */
+  workDate: string;
+  clockInAt?: string | null;
+  clockOutAt?: string | null;
+  /** null while the day is still open, deliberately not 0. */
+  workedMinutes?: number | null;
+  expectedStart?: string | null;
+  expectedEnd?: string | null;
+  /** The server's own comparison with the schedule, in minutes; absent on days recorded before it was kept. */
+  bookingId?: string | null;
+  scheduledMinutes?: number | null;
+  lateMinutes?: number | null;
+  earlyLeaveMinutes?: number | null;
+  overtimeMinutes?: number | null;
+  exceptions: string[];
+  /** scanned | auto_closed | amended */
+  source?: string;
+  /** qr | manual | geofence */
+  clockInMethod?: string | null;
+  clockOutMethod?: string | null;
+  approvalState: string;
+  approvedBy?: string | null;
+  approvedAt?: string | null;
+  amendments?: TimesheetAmendment[];
+  segments?: TimesheetSegment[];
+}
+
+export interface AttendanceTimesheet {
+  days: TimesheetDay[];
+  /** Per-user worked minutes over the range, summed server-side. */
+  totals: Record<string, number>;
+  periodStart: string;
+  periodEnd: string;
+}
+
+/** Computed hours, flags and approval state for the people the caller manages ("YYYY-MM-DD", inclusive). Every figure is
+ * summed server-side, so this screen and the web timesheet never disagree. Managers and supervisors only. */
+export function getAttendanceTimesheet(accessToken: string, start: string, end: string, siteId?: string) {
+  const site = siteId ? `&siteId=${encodeURIComponent(siteId)}` : "";
+  return request<AttendanceTimesheet>(
+    `/attendance/timesheet?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}${site}`,
+    {},
+    accessToken,
+  );
+}
+
+/** One booking beside what happened, from GET /attendance/vs-schedule. */
+export type ScheduleStatus = "on_time" | "late" | "early_leave" | "in_progress" | "on_leave" | "no_show" | "upcoming";
+
+export interface ScheduleComparison {
+  bookingId: string;
+  userId: string;
+  siteId: string;
+  /** "YYYY-MM-DD". */
+  date: string;
+  scheduledStart?: string | null;
+  scheduledEnd?: string | null;
+  dayId: string | null;
+  clockInAt: string | null;
+  clockOutAt: string | null;
+  workedMinutes: number | null;
+  scheduledMinutes: number | null;
+  lateMinutes: number | null;
+  earlyLeaveMinutes: number | null;
+  overtimeMinutes: number | null;
+  exceptions: string[];
+  status: ScheduleStatus;
+}
+
+/** Every booking in the range beside what the person actually did: late, early leave, overtime, no-show or leave.
+ * Worked out by the server, so the apps never disagree. Staff see their own; managers see their sites'. */
+export function getAttendanceVsSchedule(
+  accessToken: string,
+  start: string,
+  end: string,
+  options: { siteId?: string; personId?: string } = {},
+) {
+  const site = options.siteId ? `&siteId=${encodeURIComponent(options.siteId)}` : "";
+  const person = options.personId ? `&personId=${encodeURIComponent(options.personId)}` : "";
+  return request<ScheduleComparison[]>(
+    `/attendance/vs-schedule?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}${site}${person}`,
     {},
     accessToken,
   );
@@ -1142,7 +1354,8 @@ export async function uploadImage(
       body: form,
     });
   };
-  let response = await send(freshestAccessToken(accessToken));
+  // Renew first when the token is about to lapse, so the first attempt rarely meets a 401.
+  let response = await send(await ensureFreshAccessToken(accessToken));
   // Cannot go through request() (it forces application/json), so it refreshes
   // an expired access token and retries once the same way request() does.
   if (response.status === 401) {
@@ -1218,6 +1431,43 @@ export function updateLocationPosition(
   );
 }
 
+export type LocationLiveStatusValue =
+  | "incident_open"
+  | "overdue"
+  | "in_progress"
+  | "awaiting_review"
+  | "clean"
+  | "no_data";
+
+/** What is going on in one room right now (the live floor plan). */
+export interface LocationLiveStatus {
+  locationId: string;
+  status: LocationLiveStatusValue;
+  taskId: string | null;
+  incidentId: string | null;
+  detail: string | null;
+  openTasks?: number | null;
+  assignees?: string[] | null;
+  /** People with a task in progress in this room right now. */
+  workingNow?: string[] | null;
+  lastCleanedAt?: string | null;
+}
+
+export interface SiteLayoutStatusResponse {
+  siteId: string;
+  computedAt: string;
+  statuses: LocationLiveStatus[];
+}
+
+/** Every room's live status for one site: managers, on organisations with the site layout module. */
+export function getSiteLayoutStatus(accessToken: string, siteId: string) {
+  return request<SiteLayoutStatusResponse>(
+    `/site-layout/sites/${siteId}/status`,
+    { method: "GET" },
+    accessToken,
+  );
+}
+
 function normalizeBootstrap(
   payload: Record<string, unknown>,
 ): BackendBootstrap {
@@ -1229,6 +1479,7 @@ function normalizeBootstrap(
     subscription: payload.subscription as SubscriptionState | undefined,
     tagColors: (payload.tagColors as Record<string, string> | undefined) ?? {},
     staffRoles: list(payload.staffRoles) as unknown as StaffRole[],
+    homeLayout: payload.homeLayout as ServerHomeLayouts | null | undefined,
     users: list(payload.users).map(normalizeUser),
     sites: list(payload.sites).map((site) => ({
       clientId: "",
@@ -1391,6 +1642,11 @@ export interface PlatformOrganisation {
     trialEndsAt: string | null;
     billingEmail: string | null;
     modules: string[];
+    /** What the organisation is right now, from the stored status and the period dates. */
+    effectiveStatus?: string;
+    /** No end date: never expires on its own. */
+    openEnded?: boolean;
+    statusReason?: string | null;
   } | null;
 }
 
@@ -1529,10 +1785,12 @@ export function setPlatformOrganisationState(
   accessToken: string,
   tenantId: string,
   action: "suspend" | "reactivate" | "cancel",
+  /** Required for suspend and cancel: kept in the audit trail and shown to the organisation's admins. */
+  reason?: string,
 ) {
   return request<PlatformOrganisation>(
     `/platform/organisations/${tenantId}/${action}`,
-    { method: "POST" },
+    { method: "POST", body: JSON.stringify({ reason: reason?.trim() || null }) },
     accessToken,
   );
 }
@@ -1561,6 +1819,8 @@ export function provisionOrganisation(
     adminEmail: string;
     tier: string;
     seats?: number | null;
+    /** When the first billing period ends; null or absent means open-ended (never expires). */
+    periodEnd?: string | null;
     deliveryMethod?: "email" | "qr";
   },
 ) {
@@ -2483,7 +2743,11 @@ export interface PayTotals {
   paidHours: string;
   earned: string;
   adjustments: string;
+  /** Everything payable: attendance pay plus flat lines. */
   gross: string;
+  staffGross?: string;
+  suppliers?: { lines: number; total: string; byPayee: Record<string, string> };
+  flat?: { lines: number; gross: string; fines: string; net: string; byGroup: Record<string, string> };
 }
 
 export interface PayManualEntry {
@@ -2513,7 +2777,53 @@ export interface PayRunInput {
   includeUserIds: string[];
   /** Left out on purpose, for a run covering one person or a chosen few. */
   excludeUserIds: string[];
+  /** Flat fees and fines (needs the flat_lines pay feature). */
+  flatLines: PayFlatLine[];
+  /** Tips to share between staff (needs the tip_pools pay feature); null for none. */
+  tipPool: PayTipPool | null;
+  /** Payments to suppliers, drawn from what is owed (needs the payables pay feature). */
+  supplierPayments: { payableId: string; amount: string }[];
   notes: string | null;
+}
+
+export interface PaySupplierLine {
+  payableId: string;
+  amount: string;
+  payee?: string;
+  description?: string;
+  remaining?: string;
+  popEmail?: string | null;
+}
+
+export interface Payable {
+  id: string;
+  payeeId: string;
+  payee: string;
+  payeeKind: string;
+  popEmail: string | null;
+  description: string;
+  amount: string;
+  amountPaid: string;
+  remaining: string;
+  status: "open" | "partial" | "paid";
+  incurredOn: string | null;
+  reference: string | null;
+}
+
+export interface PayTipPool {
+  amount: string;
+  mode: "days" | "equal";
+  userIds: string[];
+}
+
+export interface PayFlatLine {
+  id?: string;
+  payee: string;
+  group: string;
+  description: string;
+  amount: string;
+  fine: string;
+  net?: string;
 }
 
 export interface PayPreview {
@@ -2537,6 +2847,9 @@ export interface PayRun {
   ruleName: string;
   ruleDescription: string;
   holidays: PayHoliday[];
+  flatLines?: PayFlatLine[];
+  tipPool?: PayTipPool | null;
+  supplierPayments?: PaySupplierLine[];
   currency: string;
   status: "draft" | "final" | "void";
   totals: PayTotals;
@@ -2548,6 +2861,46 @@ export interface PayRun {
   people?: PayPerson[];
 }
 
+export type PayFrequency = "weekly" | "biweekly" | "semimonthly" | "monthly" | "custom";
+export type PayFeature = "staff_pay" | "pay_schedule" | "auto_create_runs" | "flat_lines" | "tip_pools" | "payables";
+export interface PaySchedule {
+  frequency: PayFrequency;
+  /** 0 = Monday .. 6 = Sunday */
+  weekStart: number;
+  anchorDate: string | null;
+  semimonthlyDays: [number, number];
+  payLagDays: number;
+  autoCreateLeadDays: number;
+}
+export interface PaySettings {
+  features: Record<PayFeature, boolean>;
+  schedule: PaySchedule;
+}
+export interface PayPeriod {
+  start: string;
+  end: string;
+  label: string;
+  payDate: string;
+}
+export interface PayPeriods {
+  frequency: PayFrequency;
+  current: PayPeriod | null;
+  previous: PayPeriod | null;
+  next: PayPeriod | null;
+}
+export const getPaySettings = (t: string) => request<PaySettings>("/payroll/settings", {}, t);
+export const savePaySettings = (t: string, settings: PaySettings) =>
+  request<PaySettings>("/payroll/settings", { method: "PUT", body: JSON.stringify(settings) }, t);
+export const getPayPeriods = (t: string) => request<PayPeriods>("/payroll/schedule/periods", {}, t);
+
+export const listPayables = (t: string, status?: "outstanding" | "open" | "partial" | "paid") =>
+  request<{ items: Payable[]; outstanding: string }>(`/payroll/payables${status ? `?status=${status}` : ""}`, {}, t);
+export const createPayable = (
+  t: string,
+  body: { payeeName: string; description: string; amount: string; reference?: string | null },
+) => request<Payable>("/payroll/payables", { method: "POST", body: JSON.stringify(body) }, t);
+export const deletePayable = (t: string, id: string) =>
+  request<void>(`/payroll/payables/${id}`, { method: "DELETE" }, t);
 export const listPayRules = (t: string) =>
   request<PayRuleRecord[]>("/payroll/rules", {}, t);
 export const previewPayRun = (t: string, input: PayRunInput) =>
@@ -2635,9 +2988,9 @@ export type BookStaffInput = {
 };
 export const listMyBookings = (t: string, start: string, end: string) =>
   request<StaffBooking[]>(`/schedule/mine?start=${start}&end=${end}`, {}, t);
-export const listSiteBookings = (t: string, start: string, end: string) =>
+export const listSiteBookings = (t: string, start: string, end: string, siteId?: string) =>
   request<StaffBooking[]>(
-    `/schedule/bookings?start=${start}&end=${end}`,
+    `/schedule/bookings?start=${start}&end=${end}${siteId ? `&siteId=${encodeURIComponent(siteId)}` : ""}`,
     {},
     t,
   );
@@ -2697,6 +3050,18 @@ export const changeBookings = (
     { method: "POST", body: JSON.stringify(input) },
     t,
   );
+/** Change one booking: its hours or shifts and its instructions. The person is told. */
+export const changeBooking = (
+  t: string,
+  id: string,
+  patch: Partial<Pick<StaffBooking, "date" | "startTime" | "endTime" | "instructions" | "shiftIds">>,
+) =>
+  request<StaffBooking>(
+    `/schedule/bookings/${id}`,
+    { method: "PATCH", body: JSON.stringify(patch) },
+    t,
+  );
+
 export const cancelBooking = (t: string, id: string) =>
   request<StaffBooking>(
     `/schedule/bookings/${id}/cancel`,
@@ -2733,6 +3098,7 @@ export type LeaveRequest = {
   reason: string;
   noteUrl: string | null;
   decidedBy: string | null;
+  decidedAt?: string | null;
   decisionNote: string | null;
   recordedByManager: boolean;
   /** Set on a decision: bookings taken off and open tasks to reassign. */
@@ -2770,11 +3136,14 @@ export const getLeaveBalances = (t: string) =>
   request<LeaveBalances>("/leave/balance", {}, t);
 export const listLeaveRequests = (
   t: string,
-  q: { status?: LeaveStatus; mine?: boolean } = {},
+  q: { status?: LeaveStatus; mine?: boolean; siteId?: string; start?: string; end?: string } = {},
 ) => {
   const params = new URLSearchParams();
   if (q.status) params.set("status", q.status);
   if (q.mine) params.set("mine", "true");
+  if (q.siteId) params.set("siteId", q.siteId);
+  if (q.start) params.set("start", q.start);
+  if (q.end) params.set("end", q.end);
   return request<LeaveRequest[]>(`/leave/requests?${params}`, {}, t);
 };
 export const requestLeave = (t: string, input: LeaveRequestInput) =>
@@ -2824,12 +3193,19 @@ export interface OvertimeRequest {
 export const listOvertime = (
   t: string,
   scope: "pending" | "history" | "mine" = "pending",
-) =>
-  request<{ requests: OvertimeRequest[] }>(
-    `/attendance/overtime?scope=${scope}`,
+  /** Narrow to one site and to requests made between two site-local days (for reports). */
+  q: { siteId?: string; start?: string; end?: string } = {},
+) => {
+  const params = new URLSearchParams({ scope });
+  if (q.siteId) params.set("siteId", q.siteId);
+  if (q.start) params.set("start", q.start);
+  if (q.end) params.set("end", q.end);
+  return request<{ requests: OvertimeRequest[] }>(
+    `/attendance/overtime?${params}`,
     {},
     t,
   ).then((r) => r.requests);
+};
 export const decideOvertime = (
   t: string,
   id: string,
@@ -2950,9 +3326,14 @@ export type MaintenanceJob = {
     id?: string;
     checklistItemId?: string;
   };
+  reporterId?: string;
   handlerId: string | null;
   path: "internal" | "contractor";
   state: MaintenanceState;
+  diagnosis?: string;
+  contractorId?: string | null;
+  approval?: string;
+  closedAt?: string | null;
   approvedAmount: number | null;
   /** What the job really cost, typed in when it was closed. May differ from the approved amount. */
   finalCost?: number | null;
@@ -3006,8 +3387,20 @@ const maintenanceBody = (method: string, body?: unknown): RequestInit => ({
 
 export const listMaintenanceJobs = (
   token: string,
-  queue: MaintenanceQueue = "open",
-) => request<MaintenanceJob[]>(`/maintenance/jobs?queue=${queue}`, {}, token);
+  /** "all" is every job, open or closed (used by reports). */
+  queue: MaintenanceQueue | "all" = "open",
+  /** One site, and jobs reported between two site-local days, up to 500 (for reports). */
+  opts: { siteId?: string; start?: string; end?: string } = {},
+) => {
+  const params = new URLSearchParams({ queue });
+  if (opts.siteId) params.set("siteId", opts.siteId);
+  if (opts.start && opts.end) {
+    params.set("start", opts.start);
+    params.set("end", opts.end);
+    params.set("limit", "500");
+  }
+  return request<MaintenanceJob[]>(`/maintenance/jobs?${params}`, {}, token);
+};
 /** Every job raised from one task, open or closed. */
 export const listMaintenanceJobsForTask = (token: string, taskId: string) =>
   request<MaintenanceJob[]>(
@@ -3242,4 +3635,271 @@ export const getMaintenanceMe = (token: string) =>
     "/maintenance/me",
     {},
     token,
+  );
+
+// ---- Noticeboard ----
+
+export type NoticeCategory =
+  | "general"
+  | "meeting"
+  | "safety"
+  | "schedule_change"
+  | "policy"
+  | "celebration";
+export type NoticeStatus = "draft" | "published" | "archived" | "cancelled";
+export type NoticeAudience = { all: boolean; siteIds: string[]; roles: string[]; userIds: string[] };
+export type NoticeAttachment = { url: string; name: string; type: string };
+export type NoticeRecurrence = { weekdays: number[]; until: string };
+export type NoticeReminder = "1d" | "1h" | "morning";
+
+export type Notice = {
+  id: string;
+  title: string;
+  body: string;
+  category: NoticeCategory;
+  audience: NoticeAudience;
+  startDate: string | null;
+  endDate: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  recurrence: NoticeRecurrence | null;
+  /** Today or the next day it applies on. */
+  nextDate: string | null;
+  /** "Tue 8 Dec 08:00", "Every Tue", or empty for a notice with no date. */
+  whenText: string;
+  pinned: boolean;
+  requiresAck: boolean;
+  alsoEmail: boolean;
+  reminders: NoticeReminder[];
+  attachments: NoticeAttachment[];
+  status: NoticeStatus;
+  publishedAt: string | null;
+  createdAt: string;
+  createdBy: string;
+  authorName: string;
+  authorRole: string;
+  read: boolean;
+  acked: boolean;
+  /** This person has been asked to acknowledge and has not. */
+  needsAck: boolean;
+  canManage: boolean;
+  live: boolean;
+  /** Only for the author and managers. */
+  recipientCount?: number;
+  readCount?: number;
+  ackCount?: number;
+};
+
+export type NoticeInput = {
+  title: string;
+  body: string;
+  category: NoticeCategory;
+  audience: NoticeAudience;
+  startDate: string | null;
+  endDate: string | null;
+  startTime: string | null;
+  endTime: string | null;
+  recurrence: NoticeRecurrence | null;
+  pinned: boolean;
+  requiresAck: boolean;
+  alsoEmail: boolean;
+  reminders: NoticeReminder[];
+  attachments: NoticeAttachment[];
+};
+
+export type NoticeCalendarEntry = {
+  id: string;
+  title: string;
+  category: NoticeCategory;
+  date: string;
+  startTime: string | null;
+  endTime: string | null;
+  read: boolean;
+  needsAck: boolean;
+};
+
+export type NoticeReceipts = {
+  requiresAck: boolean;
+  total: number;
+  read: number;
+  acked: number;
+  people: {
+    userId: string;
+    name: string;
+    role: string;
+    state: "unread" | "read" | "acked";
+    readAt: string | null;
+    ackedAt: string | null;
+  }[];
+};
+
+export type NoticeScope = "board" | "drafts" | "archived";
+
+export const listNotices = (t: string, q: { scope?: NoticeScope; siteId?: string; category?: string } = {}) => {
+  const params = new URLSearchParams();
+  if (q.scope) params.set("scope", q.scope);
+  if (q.siteId) params.set("siteId", q.siteId);
+  if (q.category) params.set("category", q.category);
+  return request<Notice[]>(`/notices?${params}`, {}, t);
+};
+export const getNoticeUnreadCount = (t: string) =>
+  request<{ count: number }>("/notices/unread-count", {}, t);
+export const listNoticeCalendar = (t: string, start: string, end: string) =>
+  request<NoticeCalendarEntry[]>(`/notices/calendar?start=${start}&end=${end}`, {}, t);
+export const getNotice = (t: string, id: string) => request<Notice>(`/notices/${id}`, {}, t);
+export const createNotice = (t: string, input: NoticeInput, publish: boolean) =>
+  request<Notice>("/notices", { method: "POST", body: JSON.stringify({ ...input, publish }) }, t);
+export const updateNotice = (t: string, id: string, input: NoticeInput, notifyChange: boolean) =>
+  request<Notice>(
+    `/notices/${id}`,
+    { method: "PATCH", body: JSON.stringify({ ...input, notifyChange }) },
+    t,
+  );
+export const publishNotice = (t: string, id: string) =>
+  request<Notice>(`/notices/${id}/publish`, { method: "POST" }, t);
+export const archiveNotice = (t: string, id: string) =>
+  request<Notice>(`/notices/${id}/archive`, { method: "POST" }, t);
+export const cancelNotice = (t: string, id: string) =>
+  request<Notice>(`/notices/${id}/cancel`, { method: "POST" }, t);
+export const deleteNoticeDraft = (t: string, id: string) =>
+  request<void>(`/notices/${id}`, { method: "DELETE" }, t);
+export const acknowledgeNotice = (t: string, id: string) =>
+  request<Notice>(`/notices/${id}/ack`, { method: "POST" }, t);
+export const getNoticeReceipts = (t: string, id: string) =>
+  request<NoticeReceipts>(`/notices/${id}/receipts`, {}, t);
+export const nudgeNotice = (t: string, id: string) =>
+  request<{ sent: number }>(`/notices/${id}/nudge`, { method: "POST" }, t);
+export const refreshNoticeAudience = (t: string, id: string) =>
+  request<{ added: number }>(`/notices/${id}/refresh-audience`, { method: "POST" }, t);
+
+
+// ---- Order verification ----
+
+export interface VerificationWorkflow {
+  id: string;
+  siteId: string | null;
+  name: string;
+  description: string;
+  steps: VerificationStep[];
+  version: number;
+  isActive: boolean;
+}
+
+export interface VerificationRunReceipt {
+  id: string;
+  reference: string | null;
+  workflowName: string;
+  submittedAt: string;
+}
+
+export const listAvailableVerificationWorkflows = (token: string) =>
+  request<VerificationWorkflow[]>("/verification/workflows/available", {}, token);
+
+/** Name the person behind a staff QR. Rejects when the code is not from this organisation. */
+export const resolveVerificationScan = (token: string, value: string) =>
+  request<{ userId: string; name: string; role: string }>(
+    "/verification/scan/resolve",
+    { method: "POST", body: JSON.stringify({ value }) },
+    token,
+  );
+
+export const submitVerificationRun = (
+  token: string,
+  body: {
+    workflowId: string;
+    idempotencyKey: string;
+    siteId?: string | null;
+    startedAt?: string;
+    answers: ReturnType<typeof buildVerificationAnswers>;
+  },
+) => request<VerificationRunReceipt>("/verification/runs", { method: "POST", body: JSON.stringify(body) }, token);
+
+export interface VerificationRunAnswer {
+  stepId: string;
+  type: VerificationStep["type"];
+  label: string;
+  value?: string | boolean;
+  filePaths?: string[];
+  scan?: { value: string; userId?: string; name?: string };
+  signoff?: {
+    name: string | null;
+    mode: string;
+    path: string | null;
+    width: number | null;
+    height: number | null;
+    signedAt: string;
+  };
+}
+
+export interface VerificationRunRecord {
+  id: string;
+  reference: string | null;
+  siteName: string;
+  workflowName: string;
+  operatorName: string;
+  answers: VerificationRunAnswer[];
+  submittedAt: string;
+}
+
+/** Orders in a date range. For floor staff the server returns only the orders they verified themselves. */
+export const listVerificationRuns = (
+  token: string,
+  filters: { startDate: string; endDate: string; q?: string },
+) => {
+  const params = new URLSearchParams({ startDate: filters.startDate, endDate: filters.endDate });
+  if (filters.q?.trim()) params.set("q", filters.q.trim());
+  return request<{ total: number; truncated: boolean; runs: VerificationRunRecord[] }>(
+    `/verification/runs?${params}`,
+    {},
+    token,
+  );
+};
+
+
+// ---- Task workflows ----
+// A task made from a workflow is worked item by item. These mirror the web client's functions of the same
+// names (lib/smartclean/api.ts). Making the tasks and designing the workflows is done on the web.
+
+/** Sign off one of your own items. `actionAt` and `offlineRecorded` are set when it was signed offline. */
+export const signWorkflowItem = (accessToken: string, taskId: string, itemId: string, body: WorkflowSignPayload) =>
+  request<Task>(
+    `/task-workflows/tasks/${encodeURIComponent(taskId)}/items/${encodeURIComponent(itemId)}/signoff`,
+    { method: "POST", body: JSON.stringify(body) },
+    accessToken,
+  );
+
+/** Supervisor: send a signed item back to be redone, with the reason. */
+export const returnWorkflowItem = (accessToken: string, taskId: string, itemId: string, note: string) =>
+  request<Task>(
+    `/task-workflows/tasks/${encodeURIComponent(taskId)}/items/${encodeURIComponent(itemId)}/return`,
+    { method: "POST", body: JSON.stringify({ note }) },
+    accessToken,
+  );
+
+/** Supervisor or above: who could take over on this task, booked staff first. */
+export const getWorkflowCandidatesForTask = (accessToken: string, taskId: string) =>
+  request<WorkflowCandidates>(`/task-workflows/tasks/${encodeURIComponent(taskId)}/candidates`, {}, accessToken);
+
+/** Supervisor or above: swap who does one item, or everything a person has not yet signed. */
+export const replaceWorkflowPerson = (
+  accessToken: string,
+  taskId: string,
+  body: { assigneeId: string; reason: string; itemId?: string; fromUserId?: string; allowUnbooked?: boolean },
+) =>
+  request<Task>(
+    `/task-workflows/tasks/${encodeURIComponent(taskId)}/replace`,
+    { method: "POST", body: JSON.stringify(body) },
+    accessToken,
+  );
+
+/** The task's supervisor (or a manager): sign the whole task off once every item is signed. */
+export const signOffWorkflowTask = (
+  accessToken: string,
+  taskId: string,
+  body: { signoff?: WorkflowSignPayload["signoff"] },
+) =>
+  request<Task>(
+    `/task-workflows/tasks/${encodeURIComponent(taskId)}/signoff`,
+    { method: "POST", body: JSON.stringify(body) },
+    accessToken,
   );

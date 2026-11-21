@@ -14,12 +14,14 @@ import { useMyProgress } from "@/components/ProgressCard";
 import { useUpcomingBooking } from "@/components/UpcomingBookingCard";
 import { TodayCard } from "@/components/TodayCard";
 import { useLeaveOn } from "@/features/leave";
+import { useNoticeboardOn, useNoticesUnread } from "@/features/noticeboard";
 import { useMaintenanceOn } from "@/features/maintenance";
 import { useScheduleOn } from "@/features/schedule";
 import { ActionTiles } from "@/components/ActionTiles";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TaskRow } from "@/components/TaskRow";
 import { useSmartClean } from "@/features/store";
+import { isMyTask } from "@/domain/taskWorkflows";
 import { useCanOpenStock } from "@/features/stock";
 import { useHasCapability, useHasModule } from "@/features/modules";
 import { toneForTask, humanStatus } from "@/domain/status";
@@ -27,6 +29,7 @@ import { taskDestination } from "@/domain/inspections";
 import { hexAlpha } from "@/domain/calendarGrid";
 import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 import { OnboardingShortcuts } from "@/components/OnboardingShortcuts";
+import { CardDecoration } from "@/components/CardDecoration";
 
 /**
  * A supervisor's day: what is waiting to be inspected, and what they
@@ -70,7 +73,7 @@ export default function SuperviseHome() {
   // for later stay off it (the full list is under "View all").
   const now = useNow();
   const myTasks = useMemo(
-    () => focusTasks(state.tasks.filter((task) => task.assigneeId === currentUser?.id), now),
+    () => focusTasks(state.tasks.filter((task) => isMyTask(task, currentUser?.id)), now),
     [state.tasks, currentUser, now],
   );
 
@@ -98,6 +101,8 @@ export default function SuperviseHome() {
 
   const scheduleOn = useScheduleOn();
   const leaveOn = useLeaveOn();
+  const noticeboardOn = useNoticeboardOn();
+  const noticesUnread = useNoticesUnread(noticeboardOn);
   const maintenanceOn = useMaintenanceOn();
   const nextBooking = useUpcomingBooking();
   const progress = useMyProgress();
@@ -110,6 +115,7 @@ export default function SuperviseHome() {
       {!noSites && hasAttendance && canScanClock && hasQr && (
         <Card padded={false} style={styles.shiftCard}>
           <View style={styles.shiftOverlay}>
+            <CardDecoration />
             <View style={styles.shiftTopRow}>
               <View style={styles.shiftInfo}>
                 <Text style={styles.shiftEyebrow}>Today&apos;s shift</Text>
@@ -182,6 +188,9 @@ export default function SuperviseHome() {
             : []),
           ...(progress
             ? [{ key: "progress", label: "My progress", icon: <Ionicons name="trophy-outline" size={20} color={colors.primary} />, onPress: () => router.push("/progress" as never) }]
+            : []),
+          ...(noticeboardOn
+            ? [{ key: "noticeboard", label: "Noticeboard", icon: <Ionicons name="megaphone-outline" size={20} color={colors.primary} />, onPress: () => router.push("/noticeboard" as never), badge: noticesUnread || undefined }]
             : []),
           ...(leaveOn
             ? [{ key: "leave", label: "Leave", icon: <Ionicons name="airplane-outline" size={20} color={colors.primary} />, onPress: () => router.push("/leave" as never) }]
@@ -309,6 +318,7 @@ const styles = themedStyles(() => StyleSheet.create({
     marginBottom: spacing.lg,
   },
   shiftOverlay: {
+    overflow: "hidden",
     backgroundColor: colors.shiftBackground,
     padding: spacing.lg,
     gap: spacing.md,

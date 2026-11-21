@@ -13,6 +13,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { BrokenGlassIcon } from "@/components/BrokenGlassIcon";
 import { Screen } from "@/components/Screen";
 import { Card } from "@/components/Card";
+import { CardDecoration } from "@/components/CardDecoration";
 import { Button } from "@/components/Button";
 import { useMyProgress } from "@/components/ProgressCard";
 import { useUpcomingBooking } from "@/components/UpcomingBookingCard";
@@ -24,6 +25,7 @@ import { focusTasks } from "@/domain/todayFocus";
 import { homeTaskView } from "@/domain/homeTasks";
 import { homeTiles } from "@/domain/homeTiles";
 import { useLeaveOn } from "@/features/leave";
+import { useNoticeboardOn, useNoticesUnread } from "@/features/noticeboard";
 import {
   useMaintenanceOn,
   useMaintenancePayments,
@@ -35,7 +37,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { TaskRow } from "@/components/TaskRow";
 import { DateStrip, isSameDay } from "@/components/DateStrip";
 import { useDaySelection } from "@/features/useDaySelection";
-import { useHasCapability, useHasModule } from "@/features/modules";
+import { useHasCapability, useHasModule, useModules } from "@/features/modules";
 import {
   ApiError,
   clockIn as clockInRequest,
@@ -51,6 +53,7 @@ import { fileUrl } from "@/api/client";
 import { useStaffRole } from "@/features/roles";
 import { useCanOpenStock } from "@/features/stock";
 import { useSmartClean } from "@/features/store";
+import { isMyTask } from "@/domain/taskWorkflows";
 import { hexAlpha } from "@/domain/calendarGrid";
 import {
   colors,
@@ -81,7 +84,11 @@ export default function HomeScreen() {
   const hasIncidents = useHasModule("incidents");
   const scheduleOn = useScheduleOn();
   const leaveOn = useLeaveOn();
+  const noticeboardOn = useNoticeboardOn();
+  const noticesUnread = useNoticesUnread(noticeboardOn);
   const maintenanceOn = useMaintenanceOn();
+  // Opt-in module: only once bootstrap says it is on (useHasModule would fail open).
+  const verificationOn = useModules().has("verification");
   const maintenancePayments = useMaintenancePayments();
   const nextBooking = useUpcomingBooking();
   const progress = useMyProgress();
@@ -107,7 +114,7 @@ export default function HomeScreen() {
   // the "Task progress" done/total count with rounds that already have
   // their own place to live.
   const allMyTasks = state.tasks.filter(
-    (t) => t.assigneeId === currentUser?.id && !t.isHourlyCompliance,
+    (t) => isMyTask(t, currentUser?.id) && !t.isHourlyCompliance,
   );
   // Hourly-compliance rounds where this user is a named candidate but
   // isn't the current assignee - either still open for them to claim
@@ -242,6 +249,7 @@ export default function HomeScreen() {
             end={{ x: 0, y: 0 }}
             style={StyleSheet.absoluteFill}
           />
+          <CardDecoration />
           <View style={styles.shiftTopRow}>
             <View style={styles.shiftInfo}>
               <Text style={styles.shiftEyebrow}>
@@ -392,7 +400,10 @@ export default function HomeScreen() {
           hasQr,
           schedule: scheduleOn,
           leave: leaveOn,
+          noticeboard: noticeboardOn,
+          noticesUnread,
           maintenance: maintenanceOn,
+          verification: verificationOn,
           maintenancePayments,
           progress: !!progress,
         }).map((tile) => ({
@@ -492,6 +503,7 @@ const styles = themedStyles(() =>
     shiftOverlay: {
       backgroundColor: colors.shiftBackground,
       padding: spacing.lg,
+      overflow: "hidden",
       minHeight: 190,
       justifyContent: "flex-end",
       gap: spacing.md,
