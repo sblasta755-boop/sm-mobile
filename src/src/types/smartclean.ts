@@ -123,10 +123,28 @@ export interface NotificationPrefs {
   push: boolean;
   incidents: boolean;
   taskAssignments: boolean;
+  /** Hourly round alerts and their clash warnings; a missing key means "on". */
+  rounds?: boolean;
   correctiveActions: boolean;
   tableService: boolean;
   leave: boolean;
   reports: boolean;
+  /** Attendance alerts, and the three kinds apart; a missing key means "on". */
+  attendance?: boolean;
+  attendanceLate?: boolean;
+  attendanceNoClockOut?: boolean;
+  attendanceLocation?: boolean;
+  schedule?: boolean;
+  /** Staff and site changes. */
+  people?: boolean;
+  /** Pushes are held inside these hours (the inbox still gets them). */
+  quietHours?: { enabled?: boolean; from?: string; to?: string };
+  /** No pushes before this ISO time. */
+  pausedUntil?: string | null;
+  /** Only for the sites this person is assigned to (the daily summary). */
+  onlyMySites?: boolean;
+  /** Local hour the daily attendance summary arrives; 18 when missing. */
+  summaryHour?: number;
 }
 
 export interface DemoUser {
@@ -145,6 +163,8 @@ export interface DemoUser {
   maintenance?: { access?: boolean; handle?: boolean; approve?: boolean; pay?: boolean };
   /** May onboard new staff (add a person, approve their scan). Set by an admin; the server enforces it. */
   canOnboardStaff?: boolean;
+  /** Per site, which staff roles a site manager or supervisor books; no entry means every role. */
+  roleScopes?: Record<string, { mode: "all" | "roles"; roles: string[]; extraRoles: string[] }>;
   profilePhotoDataUrl?: string;
   notificationPrefs?: Partial<NotificationPrefs> & Record<string, unknown>;
   // ISO timestamp of account creation - always sent by the backend
@@ -392,6 +412,18 @@ export interface CorrectiveAction {
   timeline: { at: string; actor: string; text: string }[];
 }
 
+export type SiteClosureKind = "holiday" | "maintenance" | "renovation" | "other";
+
+export interface SiteClosure {
+  id?: string;
+  startDate: string;
+  endDate: string;
+  reason: string;
+  kind: SiteClosureKind;
+  /** "organisation" on a closure the site follows from the organisation (read only at the site). */
+  scope?: "organisation";
+}
+
 export interface Site {
   id: string;
   name: string;
@@ -416,6 +448,18 @@ export interface Site {
   // banner and the backend's late clock-in watchdog
   // (app/services/attendance_watchdog.py).
   workingHours?: { start: string; end: string };
+  /** Weekdays the site operates, 0 = Monday ... 6 = Sunday. All seven unless set. */
+  operatingDays?: number[];
+  /** Whether the organisation's public holidays are closed days for this site. */
+  closedOnPublicHolidays?: boolean;
+  /** Dated shutdowns (maintenance, a makeover, a holiday), both dates inclusive. */
+  closures?: SiteClosure[];
+  /** Single dates the site opens whatever the weekdays, holidays and closures say. */
+  openDates?: string[];
+  /** The site's own closures only; `closures` also holds the organisation's. */
+  ownClosures?: SiteClosure[];
+  /** Which calendar fields are the site's own (true) rather than followed from the organisation. */
+  calendarOverride?: { workingHours: boolean; operatingDays: boolean; closedOnPublicHolidays: boolean };
   /** The view the schedule opens on for this site, set by management on the web app. */
   scheduleView?: "list" | "calendar" | "map" | "roster" | null;
   /** workingHours with the shifts that run on from them counted (Day into Night ends when Night does). */

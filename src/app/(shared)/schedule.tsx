@@ -12,12 +12,15 @@ import { CalendarFrame, CalendarLegend, DotStrip, MonthTiles, type DayTileData }
 import { heatColor, monthDays, monthTitle } from "@/domain/calendarGrid";
 import { appAlert } from "@/components/Dialog";
 import { NoticeChips } from "@/components/NoticeBits";
-import { cancelBooking, listMyBookings, listSiteBookings, type StaffBooking } from "@/api/client";
-import { addDays, bookingTime, isPastDay, mondayOf, dateKey, dayHeading, groupByDay, mapsUrl, parseDateKey } from "@/domain/schedule";
+import { listMyBookings, listSiteBookings, type StaffBooking } from "@/api/client";
+import { DraftBar } from "@/components/DraftBar";
+import { markDraft, useDrafts } from "@/features/rosterDraftStore";
+import { addDays, bookingShifts, bookingTime, isPastDay, mondayOf, dateKey, dayHeading, groupByDay, mapsUrl, parseDateKey } from "@/domain/schedule";
 import { useCanBook, useScheduleOn } from "@/features/schedule";
 import { useCanPostNotices, useNoticeCalendar, useNoticeboardOn } from "@/features/noticeboard";
 import { useHomePath } from "@/features/roles";
 import { useSmartClean } from "@/features/store";
+import { useClosedDays } from "@/features/useClosedDays";
 import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
 const AHEAD_DAYS = 30;
@@ -39,6 +42,7 @@ export default function ScheduleScreen() {
   const [pickedDay, setPickedDay] = useState(() => dateKey(new Date()));
   const [bookings, setBookings] = useState<StaffBooking[] | null>(null);
   const [mapDay, setMapDay] = useState<string | null>(null);
+  const drafts = useDrafts();
 
   const load = useCallback(async () => {
     if (!state.accessToken) return;
@@ -89,26 +93,32 @@ export default function ScheduleScreen() {
   }, [groups, activeDay, scope]);
   const plotted = pins.filter((p) => p.site.latitude != null && p.site.longitude != null);
 
+  // Days every site in view is shut: nothing can be booked on them.
+  const gridFirst = dateKey(mondayOf(monthStart));
+  const shut = useClosedDays(view === "calendar" ? gridFirst : undefined, view === "calendar" ? dateKey(addDays(mondayOf(monthStart), 41)) : undefined);
+  const viewSiteIds = (scope === "all" && canBook ? state.sites.filter((s) => s.active) : state.sites.filter((s) => s.active && (currentUser?.siteIds ?? []).includes(s.id))).map((s) => s.id);
+  const closedOn = (day: string) => shut.allShut(viewSiteIds.length ? viewSiteIds : state.sites.filter((s) => s.active).map((s) => s.id), day);
   if (!on) return <Redirect href={homePath as never} />;
 
-  const cancel = (b: StaffBooking) =>
-    appAlert("Cancel this booking?", `${b.userName} will be told that ${dayHeading(b.date).toLowerCase()} at ${b.site.name} is cancelled.`, [
-      { text: "Keep it", style: "cancel" },
-      {
-        text: "Cancel booking",
-        style: "destructive",
-        onPress: () =>
-          void cancelBooking(state.accessToken as string, b.id)
-            .then(load)
-            .catch((e) => appAlert("Could not cancel", e instanceof Error ? e.message : "Please try again.")),
-      },
-    ]);
+  // Removing a booking only marks it; the person is told when the schedules are sent.
+  const cancel = (b: StaffBooking) => {
+    markDraft(b.siteId, b.userId, b.date, {
+      kind: "cancel",
+      bookingId: b.id,
+      userId: b.userId,
+      userName: b.userName,
+      date: b.date,
+      label: b.shiftNames.length > 0 ? bookingShifts(b) : bookingTime(b),
+    });
+    appAlert("Marked to remove", `${b.userName} on ${dayHeading(b.date).toLowerCase()} is marked to be removed. Press Send schedules at the top to tell them.`);
+  };
 
   const renderCard = (b: StaffBooking) => (
     <BookingCard
       key={b.id}
       booking={b}
       showPerson={scope === "all"}
+      pending={drafts[b.siteId]?.[`${b.userId}|${b.date}`]?.kind === "cancel" ? "removed" : drafts[b.siteId]?.[`${b.userId}|${b.date}`]?.kind === "update" ? "changed" : null}
       onCancel={canBook && scope === "all" && !isPastDay(b.date) ? () => cancel(b) : undefined}
     />
   );
@@ -117,7 +127,9 @@ export default function ScheduleScreen() {
   const busiest = Math.max(1, ...monthDays(monthStart, 1).map(bookedOn));
   const bookingTile = (day: string): DayTileData => {
     const count = bookedOn(day);
-    const label = `${dayHeading(day)}, ${count === 0 ? "no bookings" : `${count} booked`}`;
+    const closed = closedOn(day);
+    const label = `${dayHeading(day)}, ${closed ? `${closed}, ` : ""}${count === 0 ? "no bookings" : `${count} booked`}`;
+    if (count === 0 && closed) return { tone: "muted", disabled: true, label };
     return count === 0 ? { label } : { intensity: count / busiest, badge: count, label };
   };
 
@@ -140,6 +152,7 @@ export default function ScheduleScreen() {
           </Pressable>
         ))}
       </View>
+      {canBook && <DraftBar siteName={(id) => state.sites.find((x) => x.id === id)?.name ?? "this site"} onSent={() => void load()} />}
       {canBook && <Button onPress={() => router.push("/schedule-book" as never)}>Book staff</Button>}
       {canBook && (
         <Button variant="outline" onPress={() => router.push("/schedule-report" as never)}>
@@ -206,12 +219,14 @@ export default function ScheduleScreen() {
                 { label: "Booked", color: heatColor(colors.card, colors.primary, 0.6) },
                 { label: "Today", ring: true },
                 { label: "Free" },
+                { label: "Closed", color: colors.muted },
               ]}
             />
           </CalendarFrame>
           <Text style={styles.dayHeading}>{dayHeading(pickedDay)}</Text>
           <NoticeChips entries={notices.get(pickedDay)} onOpen={openNotice} />
-          {canBook && !isPastDay(pickedDay) && <Button onPress={() => router.push(`/schedule-book?date=${pickedDay}` as never)}>Book staff on this day</Button>}
+          {closedOn(pickedDay) && <Text style={styles.muted}>{closedOn(pickedDay)}. Nothing can be booked on this day.</Text>}
+          {canBook && !isPastDay(pickedDay) && !closedOn(pickedDay) && <Button onPress={() => router.push(`/schedule-book?date=${pickedDay}` as never)}>Book staff on this day</Button>}
           {noticeboardOn && canPostNotice && !isPastDay(pickedDay) && (
             <Button
               variant="outline"

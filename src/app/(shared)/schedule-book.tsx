@@ -8,8 +8,6 @@ import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import { appAlert } from "@/components/Dialog";
 import {
-  bookStaff,
-  changeBookings,
   listBookablePeople,
   listSiteBookings,
   listSiteShifts,
@@ -18,7 +16,9 @@ import {
 import { ShiftSetup } from "@/components/ShiftSetup";
 import { MonthTiles, monthTitle } from "@/components/MonthCalendar";
 import type { StockShift } from "@/types/smartclean";
-import { addDays, dateKey, daysBetween, isPastDay } from "@/domain/schedule";
+import { addDays, bookingTime, dateKey, daysBetween, isPastDay } from "@/domain/schedule";
+import { hoursLabel, updateEntry } from "@/domain/rosterDraft";
+import { markDraft } from "@/features/rosterDraftStore";
 import {
   actionFor,
   buttonLabel,
@@ -28,7 +28,9 @@ import {
 } from "@/domain/bookingBulk";
 import { useCanBook, useScheduleOn } from "@/features/schedule";
 import { useHomePath } from "@/features/roles";
+import { hasExtraRoles } from "@/domain/roleScope";
 import { useSmartClean } from "@/features/store";
+import { useClosedDays } from "@/features/useClosedDays";
 import {
   colors,
   radius,
@@ -56,10 +58,10 @@ function shiftSpan(
   return { start: first.startTime, end: last.endTime };
 }
 
-/** Book people onto a site for one or more days, with instructions. They are told straight away. */
+/** Book people onto a site for one or more days, with instructions. Nothing is sent until you press Send schedules. */
 export default function ScheduleBookScreen() {
   useThemeVersion(); // re-render with the new colours when the theme changes
-  const { state } = useSmartClean();
+  const { state, currentUser } = useSmartClean();
   const on = useScheduleOn();
   const canBook = useCanBook();
   const homePath = useHomePath();
@@ -71,8 +73,11 @@ export default function ScheduleBookScreen() {
   const sites = state.sites.filter((s) => s.active);
   const [siteId, setSiteId] = useState(sites[0]?.id ?? "");
   const [people, setPeople] = useState<
-    { id: string; name: string; role: string }[]
+    { id: string; name: string; role: string; inPrimary?: boolean }[]
   >([]);
+  // A manager limited to certain roles sees those by default; with extra roles they can widen the list.
+  const extraRoles = hasExtraRoles(currentUser?.roleScopes, siteId);
+  const [includeOthers, setIncludeOthers] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
   const [from, setFrom] = useState(startDay);
   const [to, setTo] = useState(startDay);
@@ -92,17 +97,21 @@ export default function ScheduleBookScreen() {
   const [shifts, setShifts] = useState<StockShift[]>([]);
   const [shiftsVersion, setShiftsVersion] = useState(0);
   const [instructions, setInstructions] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [busy] = useState(false);
   // Three steps: who, when, then the shift and details with a recap.
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
   useEffect(() => {
     if (!state.accessToken || !siteId) return;
-    setChosen([]);
-    listBookablePeople(state.accessToken, siteId)
-      .then(setPeople)
+    listBookablePeople(state.accessToken, siteId, includeOthers && extraRoles ? "all" : "mine")
+      .then((rows) => {
+        setPeople(rows);
+        // Keep ticks that are still listed; drop the rest.
+        setChosen((ids) => ids.filter((id) => rows.some((p) => p.id === id)));
+      })
       .catch(() => setPeople([]));
-  }, [state.accessToken, siteId]);
+  }, [state.accessToken, siteId, includeOthers, extraRoles]);
+  useEffect(() => setIncludeOthers(false), [siteId]);
 
   useEffect(() => {
     if (!state.accessToken || !siteId) return;
@@ -121,12 +130,28 @@ export default function ScheduleBookScreen() {
   const chosenShifts = shifts.filter((s) => shiftIds.includes(s.id));
   const span = shiftSpan(chosenShifts);
 
-  const dates = useMemo(
+  // Days the site is shut are never booked: the calendar greys them and they are left out here too.
+  const spanFirst = pattern === "dates" ? ([...pickedDays].sort()[0] ?? from) : from;
+  const spanLast = pattern === "dates" ? ([...pickedDays].sort().pop() ?? to) : to;
+  const validSpan = !!siteId && /^\d{4}-\d{2}-\d{2}$/.test(spanFirst) && /^\d{4}-\d{2}-\d{2}$/.test(spanLast);
+  const shutLimit = validSpan ? dateKey(addDays(new Date(`${spanFirst}T00:00:00`), 120)) : "";
+  const shutDays = useClosedDays(
+    validSpan ? spanFirst : undefined,
+    validSpan ? (spanLast < shutLimit ? spanLast : shutLimit) : undefined,
+    siteId,
+  );
+  const closedOn = (day: string) => shutDays.forSite(siteId, day);
+  const wanted = useMemo(
     () =>
       pattern === "dates"
-        ? [...pickedDays].sort().slice(0, 31)
+        ? [...pickedDays].sort()
         : daysBetween(from, to, pattern === "weekdays"),
     [from, to, pattern, pickedDays],
+  );
+  const leftOut = wanted.filter((d) => shutDays.forSite(siteId, d));
+  const dates = useMemo(
+    () => wanted.filter((d) => !shutDays.forSite(siteId, d)).slice(0, 31),
+    [wanted, shutDays, siteId],
   );
   // Who is already booked at this site on the chosen days, so the list can say so.
   const [existing, setExisting] = useState<StaffBooking[]>([]);
@@ -216,89 +241,55 @@ export default function ScheduleBookScreen() {
     setTo(dateKey(addDays(new Date(), which === "week" ? 6 : first)));
   };
 
-  const submit = async () => {
-    if (!state.accessToken) return;
-    setBusy(true);
-    try {
-      let made = 0;
-      let changed = 0;
-      if (split.toBook > 0) {
-        const result = await bookStaff(state.accessToken, {
-          siteId,
-          userIds: split.newPeople,
-          dates,
-          ...hoursBody,
-          instructions,
-        });
-        made = result.created.length;
+  const shiftNames = Object.fromEntries(shifts.map((x) => [x.id, x.name]));
+  const nameOf = (id: string) => people.find((p) => p.id === id)?.name ?? "";
+  const labelOf = (b: StaffBooking) => (b.shiftNames.length > 0 ? b.shiftNames.join(" + ") : bookingTime(b));
+
+  // Adds, changes and removals are only marked; they go out, one message per person, from the bar on the schedule.
+  const submit = () => {
+    const hoursNow = { shiftIds: hoursBody.shiftIds ?? [], startTime: hoursBody.startTime ?? null, endTime: hoursBody.endTime ?? null };
+    let adds = 0;
+    let changes = 0;
+    if (split.toBook > 0) {
+      for (const userId of split.newPeople) {
+        for (const date of dates) {
+          if (existing.some((b) => b.userId === userId && b.date === date)) continue;
+          markDraft(siteId, userId, date, {
+            kind: "add", userId, userName: nameOf(userId), date, hours: hoursNow, instructions, label: hoursLabel(hoursNow, shiftNames),
+          });
+          adds += 1;
+        }
       }
-      if (split.toChange > 0 && canChange) {
-        const result = await changeBookings(state.accessToken, {
-          siteId,
-          userIds: split.bookedPeople,
-          dates,
-          action: "update",
-          ...patch,
-        });
-        changed = result.changed.length;
-      }
-      const bits = [
-        made ? `${made} booking${made === 1 ? "" : "s"} made` : null,
-        changed
-          ? `${changed} booking${changed === 1 ? "" : "s"} updated`
-          : null,
-      ].filter(Boolean);
-      appAlert(
-        "Done",
-        `${bits.join(" and ") || "Nothing to do"}, and everyone told.`,
-        [{ text: "OK", onPress: () => router.back() }],
-      );
-    } catch (error) {
-      appAlert(
-        "Could not save",
-        error instanceof Error ? error.message : "Please try again.",
-      );
-    } finally {
-      setBusy(false);
     }
+    if (split.toChange > 0 && canChange) {
+      const patched = patch.shiftIds !== undefined ? { shiftIds: patch.shiftIds, startTime: patch.startTime ?? null, endTime: patch.endTime ?? null } : undefined;
+      for (const b of existing) {
+        if (!picked.includes(b.userId) || !dates.includes(b.date)) continue;
+        const entry = updateEntry(
+          b,
+          { ...(patched ? { hours: patched } : {}), ...(patch.instructions !== undefined ? { instructions: patch.instructions } : {}) },
+          patched ? hoursLabel(patched, shiftNames) : labelOf(b),
+        );
+        if (entry) {
+          markDraft(siteId, b.userId, b.date, entry);
+          changes += 1;
+        }
+      }
+    }
+    const bits = [adds ? `${adds} to book` : null, changes ? `${changes} to update` : null].filter(Boolean);
+    appAlert("Added to the schedule", `${bits.join(" and ") || "Nothing new to mark"}. Press Send schedules on the schedule screen when you are sure.`, [
+      { text: "OK", onPress: () => router.back() },
+    ]);
   };
 
   const cancelChosen = () => {
-    if (!state.accessToken || split.bookedPeople.length === 0) return;
-    appAlert(
-      `Cancel ${split.toChange} booking${split.toChange === 1 ? "" : "s"}?`,
-      `${split.bookedPeople.length} ${split.bookedPeople.length === 1 ? "person is" : "people are"} told their booking is cancelled.`,
-      [
-        { text: "Keep them", style: "cancel" },
-        {
-          text: "Cancel the bookings",
-          style: "destructive",
-          onPress: async () => {
-            setBusy(true);
-            try {
-              const result = await changeBookings(state.accessToken as string, {
-                siteId,
-                userIds: split.bookedPeople,
-                dates,
-                action: "cancel",
-              });
-              appAlert(
-                "Cancelled",
-                `${result.changed.length} booking${result.changed.length === 1 ? "" : "s"} cancelled and everyone told.`,
-                [{ text: "OK", onPress: () => router.back() }],
-              );
-            } catch (error) {
-              appAlert(
-                "Could not cancel",
-                error instanceof Error ? error.message : "Please try again.",
-              );
-            } finally {
-              setBusy(false);
-            }
-          },
-        },
-      ],
-    );
+    const targets = existing.filter((b) => picked.includes(b.userId) && dates.includes(b.date));
+    for (const b of targets) {
+      markDraft(siteId, b.userId, b.date, { kind: "cancel", bookingId: b.id, userId: b.userId, userName: b.userName, date: b.date, label: labelOf(b) });
+    }
+    appAlert("Marked to remove", `${targets.length} ${targets.length === 1 ? "booking" : "bookings"} marked to be removed. Press Send schedules on the schedule screen to tell everyone.`, [
+      { text: "OK", onPress: () => router.back() },
+    ]);
   };
 
   return (
@@ -349,6 +340,19 @@ export default function ScheduleBookScreen() {
             )}
 
             <Text style={styles.heading}>Who? ({picked.length} chosen)</Text>
+            {extraRoles && (
+              <Pressable
+                style={styles.person}
+                accessibilityRole="checkbox"
+                accessibilityState={{ checked: includeOthers }}
+                onPress={() => setIncludeOthers((v) => !v)}
+              >
+                <View style={[styles.box, includeOthers && styles.boxOn]}>
+                  {includeOthers && <Ionicons name="checkmark" size={14} color={colors.white} />}
+                </View>
+                <Text style={styles.personName}>Include other roles you can book</Text>
+              </Pressable>
+            )}
             {people.length > 6 && (
               <View style={styles.search}>
                 <Ionicons
@@ -542,7 +546,9 @@ export default function ScheduleBookScreen() {
                 <MonthTiles
                   month={calMonth}
                   tile={(day) =>
-                    isPastDay(day) ? { tone: "muted", disabled: true } : {}
+                    isPastDay(day) || closedOn(day)
+                      ? { tone: "muted", disabled: true, label: closedOn(day) ?? undefined }
+                      : {}
                   }
                   selected={pickedDays}
                   onSelect={(day) =>
@@ -553,6 +559,9 @@ export default function ScheduleBookScreen() {
                     )
                   }
                 />
+                {pickedDays.some((d) => closedOn(d)) && (
+                  <Text style={styles.muted}>Closed days are left out.</Text>
+                )}
                 <Text style={styles.muted}>
                   {pickedDays.length === 0
                     ? "Tap the days to book."
@@ -602,6 +611,12 @@ export default function ScheduleBookScreen() {
                   />
                 </View>
               </>
+            )}
+            {pattern !== "dates" && leftOut.length > 0 && (
+              <Text style={styles.muted}>
+                {leftOut.length} closed {leftOut.length === 1 ? "day is" : "days are"} left out
+                {leftOut.length <= 3 ? `: ${leftOut.map((d) => `${d} (${closedOn(d)})`).join(", ")}` : ""}.
+              </Text>
             )}
             {inPast && (
               <Text style={styles.error}>
@@ -775,7 +790,7 @@ export default function ScheduleBookScreen() {
         <>
           <Button
             disabled={busy || !canContinue || action === "none" || !timesOk}
-            onPress={() => void submit()}
+            onPress={submit}
           >
             {buttonLabel(action)}
           </Button>
@@ -789,6 +804,11 @@ export default function ScheduleBookScreen() {
           siteId={siteId}
           onSaved={() => setShiftsVersion((v) => v + 1)}
         />
+      </View>
+      <View style={styles.setup}>
+        <Pressable accessibilityRole="button" onPress={() => router.push("/operations-settings" as never)}>
+          <Text style={styles.link}>Operating days, closures and working hours are in Organisation and site settings</Text>
+        </Pressable>
       </View>
     </Screen>
   );
