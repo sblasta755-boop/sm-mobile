@@ -1012,6 +1012,8 @@ export interface TableSession {
   qrToken?: string;
   qrTokenExpiresAt?: string;
   customerJoinedAt?: string;
+  /** What the guests called their table, when the venue lets them. */
+  tableNickname?: string | null;
   billRequestedAt?: string;
   lastBillReminderAt?: string;
   billReminderCount?: number;
@@ -1046,6 +1048,17 @@ export interface TableRequest {
   createdAt: string;
   acknowledgedAt?: string;
   acknowledgedBy?: string;
+}
+
+/** What a table notification opens: the session, or why there is none. See the backend's TableSessionController.resolve. */
+export interface TableResolve {
+  state: "session" | "unclaimed" | "elsewhere" | "gone";
+  session?: TableSession | null;
+  locationId?: string | null;
+  locationName?: string | null;
+  siteName?: string | null;
+  servedByName?: string | null;
+  requests: TableRequest[];
 }
 
 /** The three-outcome response from claiming a table's QR - see the
@@ -1094,6 +1107,7 @@ export interface TableOrder {
   number: number;
   status: "awaiting_confirmation" | "accepted" | "partially_accepted" | "declined" | "cancelled";
   note?: string | null;
+  guestName?: string | null;
   placedAt: string;
   declineReason?: string | null;
   lines: TableOrderLine[];

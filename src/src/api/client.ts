@@ -1,5 +1,6 @@
 import Constants from "expo-constants";
 import { isDefinitiveRefreshRejection } from "@/domain/refreshRejection";
+import type { TableHistory } from "@/features/tableHistory";
 import type { VerificationStep, buildAnswers as buildVerificationAnswers } from "@/domain/verification";
 import type {
   AirbnbTurnover,
@@ -36,6 +37,7 @@ import type {
   Task,
   TableRatingSummary,
   TableSession,
+  TableResolve,
   PendingTableOrder,
   TableOrder,
   TableOrderLineDecision,
@@ -1019,6 +1021,31 @@ export function listTableSessions(accessToken: string, activeOnly = false) {
     {},
     accessToken,
   );
+}
+
+/** The tables this waiter served in a period, each with its full timeline (newest first). */
+export function getMyTableHistory(
+  accessToken: string,
+  params: { fromDate?: string; toDate?: string } = {},
+) {
+  const query = new URLSearchParams({ limit: "200" });
+  if (params.fromDate) query.set("fromDate", params.fromDate);
+  if (params.toDate) query.set("toDate", params.toDate);
+  return request<TableHistory>(`/table-sessions/history?${query.toString()}`, {}, accessToken);
+}
+
+/** What a notification about a table should open: its session, or why there is none (unclaimed, with someone else, gone). */
+export async function resolveTable(accessToken: string, ref: string): Promise<TableResolve> {
+  try {
+    return await request<TableResolve>(`/table-sessions/resolve/${encodeURIComponent(ref)}`, {}, accessToken);
+  } catch (error) {
+    // A server that does not have this lookup yet answers a bare "Not Found" (an unknown address, not a missing
+    // table). Open the session the old way so the app keeps working until the server catches up.
+    if (error instanceof ApiError && error.status === 404 && error.message === "Not Found") {
+      return { state: "session", session: await getTableSession(accessToken, ref), requests: [] };
+    }
+    throw error;
+  }
 }
 
 export function getTableSession(accessToken: string, sessionId: string) {

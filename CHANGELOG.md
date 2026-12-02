@@ -3,6 +3,31 @@
 Own versioning (not the store version in `app.json`): `MAJOR.MINOR.PATCH`. MAJOR = breaking change, MINOR = new feature, PATCH = fix or internal change.
 Newest first. One entry per piece of work.
 
+## 0.17.0 - 2026-12-03
+### Added
+- My Tables > Table history: every table you served, with Today, 7, 30 and 90 day views, the number of tables and paid bills, and a timeline for each table (opened, guests joined, requests and how fast they were answered, orders, bill, closed, rating) with the date and time of every step. Needs backend 0.24.0.
+
+## 0.16.1 - 2026-12-01
+### Added
+- A name the guests gave their table (when the venue allows it) shows on the table's card in My Tables and at the top of the table screen.
+### Fixed
+- Opening one of your own tables showed "Not Found" when the app was newer than the server. The table screen now falls back to opening the table the old way when the server does not have the new lookup yet.
+
+
+## 0.16.0 - 2026-12-01
+### Fixed
+- Opening a table notification for a table nobody has claimed used to land on "Table session not found". It now opens a screen that says the table is unclaimed, lists what guests asked for and how long they have waited, and offers "Scan the table QR to take it". A table another waiter has, or one that is over, gets its own plain message instead of an error.
+### Changed
+- Table notifications now begin with the table ("Table 12: needs help") and say only what is needed to act (set by the server).
+
+## 0.15.0 - 2026-12-01
+### Changed
+- My Tables is cleaner and calmer, in the same style as the guest menu. "Claim a table" is now one tap row (no heavy black button); Open / Need attention / Requests sit in a single summary strip; each active table shows its number in a rounded tile with its status and time beside it, a softer warning note when it may be leaving, and "I've been to this table" as a full-width action along the card's bottom edge. Recently ended tables are one tidy grouped list. Cards fade in and give press feedback (no animation when the phone asks for reduced motion).
+- Second pass for a more premium feel: "Claim a table" is now a gradient hero card in the brand colour with a glass QR tile and a round scan button; larger corner radii and softer shadows on the summary strip, table cards and ended list; bigger summary numbers; a firmer press effect.
+- The table screen (opened from My Tables) gets the same treatment. A hero summary shows the table number, status, how long it has been open and whether the guest has joined (the duplicated title and the long QR explainer are gone). "May be leaving" is a tinted alert with bullet reasons and a clear "I've been to this table" button; "Bill requested" and Pending requests are tidy cards with one-tap actions. Guest orders show a quantity badge, price and a small round remove button instead of an underlined "Remove", with a status pill per order. "Bill so far" reads like a receipt with a highlighted total. "Bill presented" is a single tap row and "End table session" a quiet outlined button. On the phone the end, snooze, review and decline dialogs now slide up as bottom sheets.
+- "Bill so far" on the table screen is now drawn as a till receipt, like the guest's own bill in the menu: torn zigzag top and bottom edges, the table name and time at the top, item lines in a typewriter font, dotted leaders between each total and its amount, a double rule above a bold TOTAL, and a barcode at the foot. It prints down the screen when it appears (not with reduced motion).
+- Pending requests on the table screen are redesigned, in plain colours (no gradients). Each request is its own card with an icon and colour for what it is (needs help, wants the menu, wants the bill, a complaint, a compliment), how long it has been waiting (amber after 5 minutes, red after 10), the guest's note as a quote, and a full-width Acknowledge button. Complaints are listed first, then the longest-waiting, and a count shows beside the heading.
+
 ## 0.14.0 - 2026-11-27
 ### Changed
 - The Maintenance job screen now matches the PWA's job panel: the job name with its site, place and when it was reported; a "what is needed next" card with a progress bar, what is stopping it, one main button, Remind and More actions; then folding sections for What is wrong (with a photo grid you can open full size), Quotes, What it cost, Payments and Activity (shown in words, newest first, with a note box). Folded or open is remembered on the phone.
