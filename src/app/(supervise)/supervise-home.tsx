@@ -15,7 +15,7 @@ import { useUpcomingBooking } from "@/components/UpcomingBookingCard";
 import { TodayCard } from "@/components/TodayCard";
 import { useLeaveOn } from "@/features/leave";
 import { useNoticeboardOn, useNoticesUnread } from "@/features/noticeboard";
-import { useTournamentsOn } from "@/features/tournaments";
+import { useGamesOn } from "@/features/games";
 import { useMaintenanceOn } from "@/features/maintenance";
 import { useScheduleOn } from "@/features/schedule";
 import { ActionTiles } from "@/components/ActionTiles";
@@ -103,7 +103,7 @@ export default function SuperviseHome() {
   const scheduleOn = useScheduleOn();
   const leaveOn = useLeaveOn();
   const noticeboardOn = useNoticeboardOn();
-  const tournamentsOn = useTournamentsOn();
+  const gamesOn = useGamesOn();
   const noticesUnread = useNoticesUnread(noticeboardOn);
   const maintenanceOn = useMaintenanceOn();
   const nextBooking = useUpcomingBooking();
@@ -191,8 +191,8 @@ export default function SuperviseHome() {
           ...(progress
             ? [{ key: "progress", label: "My progress", icon: <Ionicons name="trophy-outline" size={20} color={colors.primary} />, onPress: () => router.push("/progress" as never) }]
             : []),
-          ...(tournamentsOn
-            ? [{ key: "tournaments", label: "Tournaments", icon: <Ionicons name="trophy-outline" size={20} color={colors.primary} />, onPress: () => router.push("/tournaments" as never) }]
+          ...(gamesOn
+            ? [{ key: "games", label: "Games", icon: <Ionicons name="trophy-outline" size={20} color={colors.primary} />, onPress: () => router.push("/games" as never) }]
             : []),
           ...(noticeboardOn
             ? [{ key: "noticeboard", label: "Noticeboard", icon: <Ionicons name="megaphone-outline" size={20} color={colors.primary} />, onPress: () => router.push("/noticeboard" as never), badge: noticesUnread || undefined }]

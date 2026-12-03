@@ -3,6 +3,63 @@
 Own versioning (not the store version in `app.json`): `MAJOR.MINOR.PATCH`. MAJOR = breaking change, MINOR = new feature, PATCH = fix or internal change.
 Newest first. One entry per piece of work.
 
+## 1.7.0 - 2026-12-03
+Final polish of the Games module (phase 7 of `docs/plans/games-module-plan.md`).
+### Changed
+- Wording that said "tournament" where any game can be meant now says "game" (screen title, cancel, load error and search messages). Tournament-only parts keep it.
+
+## 1.6.0 - 2026-12-03
+Trivia host, and a new look for the Games tabs and leaderboards, matching the web app (phase 6 of `docs/plans/games-module-plan.md`). Players answer in the web app (`/play/g/<id>`).
+### Added
+- New game: choose "Trivia" (no tables or bracket, speed bonus switch). The game screen has the question editor before it starts (choices, right answer, points, seconds, reorder, import a question set, save as a set) and host controls with answers per choice and live scores. A Questions tab and a question set screen (create, edit, archive, paste CSV).
+### Changed
+- Leaderboard: the leader in a card filled with the organisation's primary colour, the next two outlined, then a row per player with a points bar. Season leaderboards use it too.
+- Games tabs: a sideways-scrolling bar with icons; the active tab uses the primary colour.
+- `domain/trivia.ts` shares helpers with the web client.
+
+## 1.5.0 - 2026-12-03
+Announcements, recurring games and merge, matching the web app (phase 5 of `docs/plans/games-module-plan.md`).
+### Added
+- Games: an Announcements tab (search, create with kind, site, optional game, channels, audience with a count, reminders, send now or later, cancel), a Recurring tab (create, pause, resume), an Announce button on a game, and "Merge into another account" on a player.
+- `domain/games.ts`: `SERIES_WEEKDAYS` and `seriesRuleLabel`.
+
+## 1.4.0 - 2026-12-03
+Player accounts, staff side (phase 4 of `docs/plans/games-module-plan.md`). Player-facing pages (`/play`, `/play/g/<id>`) are the web app.
+### Added
+- Games: a Players tab for people who run games (server-side search, a count when more exist) and a player screen with contact details, results, table visits, and block or unblock with confirmation.
+
+## 1.3.0 - 2026-12-03
+Seasons and super tournaments, matching the web app (phase 3b of `docs/plans/games-module-plan.md`).
+### Added
+- Games: a Seasons tab (search, archived switch, new, edit, archive), a season form (name, site, YYYY-MM-DD dates, points for 1st to 4th) and a season leaderboard screen.
+- New game: season chips and "Invite winners of earlier games" (who, how many places, which period, other sites). Templates that carry a rule prefill it.
+- Game screen: season name; for a game with a rule, "Who qualifies" and "Invite qualifiers" with the outcome listed; invited players are marked "qualified".
+- `domain/games.ts` shares the qualification and season helpers with the web client (tests added; 586 pass).
+
+## 1.2.0 - 2026-12-03
+Best-of-N matches on the phone, matching web 1.2.0 (needs backend 1.2.0).
+### Added
+- New game and template screens: "Match length" chips (single game, best of 3, 5 or 7; longer semi-finals and final for a knockout, never shorter than earlier rounds).
+- Game screen: a series match shows each player's frames and "Best of N"; tap a player to count a frame (the frame that reaches the total decides the match) and "Undo last frame" takes one back, asking first if that undoes later results. Round-robin standings show frames won and lost.
+- `domain/games.ts`: `matchConfig`, `fromMatchConfig`, `lengthConfig`, `clampLength`, `bestOfLabel` (tested); `components/MatchLength.tsx`.
+
+## 1.1.0 - 2026-12-03
+Game templates on the phone, matching web 1.1.0 (needs backend 1.1.0).
+### Added
+- Games > Templates tab: search, archived switch, Use, Duplicate, Edit, Archive/Restore and Delete (asks first).
+- New template / edit screen (`games/template`): format, name pattern, player limit, length, registration close, and the announcement (title, message, channels, reminders). Also reached from a game's "Save as template", which keeps its settings and tables for its site.
+- New game screen: "Start from" chips (or `?template=`) prefill name, format, player limit and tables; a blank name uses the template's pattern.
+- `domain/games.ts`: `renderPattern` and `templateSummary` (tested); API client calls for templates.
+### Changed
+- "New tournament" is "New game".
+
+## 1.0.0 - 2026-12-03
+Tournaments become Games, matching backend 1.0.0 and web 1.0.0 (plan: `docs/plans/games-module-plan.md`). First phase, the rename; behaviour unchanged. Breaking: needs the new backend.
+### Changed (breaking)
+- Screens moved from `/tournaments` to `/games` (`app/(shared)/games/`: list, new, detail); the Home tile is "Games" (key `games`, flag `games` in `homeTiles`); `useTournamentsOn` is `useGamesOn` and checks the `games` module.
+- API client calls `/games`; the leaderboard's `tournaments` count is `games`. Bracket types keep their tournament names.
+- `domain/games.ts` (was `domain/tournament.ts`); tests renamed; 17 tests across games and home tiles pass.
+
 ## 0.17.0 - 2026-12-03
 ### Added
 - My Tables > Table history: every table you served, with Today, 7, 30 and 90 day views, the number of tables and paid bills, and a timeline for each table (opened, guests joined, requests and how fast they were answered, orders, bill, closed, rating) with the date and time of every step. Needs backend 0.24.0.

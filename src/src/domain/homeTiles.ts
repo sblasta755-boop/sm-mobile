@@ -15,7 +15,7 @@ export type HomeTileKey =
   | "maintenance"
   | "verification"
   | "progress"
-  | "tournaments";
+  | "games";
 
 export type HomeTileAction = { kind: "route"; path: string };
 
@@ -55,8 +55,8 @@ export interface HomeTileInput {
   verification?: boolean;
   /** Gamification is on for this person. */
   progress: boolean;
-  /** The Tournaments module is on: see tournaments and the leaderboard, run them where allowed. */
-  tournaments?: boolean;
+  /** The Games module is on: see games and the leaderboard, run them where allowed. */
+  games?: boolean;
 }
 
 /** The tiles for the bottom of a staff home screen, in the order they are drawn. */
@@ -170,12 +170,12 @@ export function homeTiles(input: HomeTileInput): HomeTile[] {
       action: { kind: "route", path: "/progress" },
     });
   }
-  if (input.tournaments) {
+  if (input.games) {
     tiles.push({
-      key: "tournaments",
-      label: "Tournaments",
+      key: "games",
+      label: "Games",
       icon: "trophy-outline",
-      action: { kind: "route", path: "/tournaments" },
+      action: { kind: "route", path: "/games" },
       hint: "Pool tables",
     });
   }

@@ -4396,16 +4396,18 @@ export const signOffWorkflowTask = (
     accessToken,
   );
 
-// ---- Tournaments (pool tables). Mirrors the web client's section of the same name. ----
+// ---- Games (pool tables). Mirrors the web client's section of the same name. ----
 
 export type TournamentFormat = "single_elim" | "round_robin";
-export type TournamentStatus = "draft" | "registration" | "closed" | "running" | "completed" | "cancelled";
+export type GameStatus = "draft" | "registration" | "closed" | "running" | "completed" | "cancelled";
 
-export interface TournamentSummary {
+export interface GameSummary {
   id: string;
   name: string;
+  /** "tournament" or "trivia". */
+  gameType?: string;
   format: TournamentFormat;
-  status: TournamentStatus;
+  status: GameStatus;
   siteId: string;
   startsAt: string;
   endsAt: string | null;
@@ -4414,11 +4416,13 @@ export interface TournamentSummary {
   entrantCount: number;
 }
 
-export interface TournamentPlayer {
+export interface GamePlayer {
   id: string;
   name: string;
   username: string;
   seed?: number | null;
+  /** Set when the player was invited because of a finish in this other game (a super tournament). */
+  qualifiedFromGameId?: string | null;
 }
 
 export interface TournamentMatch {
@@ -4429,10 +4433,43 @@ export interface TournamentMatch {
   winner: string | null;
   status: "pending" | "ready" | "done" | "bye";
   tableId: string | null;
+  /** How many frames the match is the best of (1 = a single game). */
+  bestOf: number;
+  aScore: number;
+  bScore: number;
+  /** Who won each frame, in order. Empty for a single game or a result entered directly. */
+  series: ("a" | "b")[];
+}
+
+/** Who a game invites from other games' results (a "super tournament"). */
+export interface QualificationRule {
+  source: {
+    types: string[];
+    period: "month" | "previous_month" | "season" | "custom";
+    sites: "same" | "all";
+    from?: string;
+    to?: string;
+  };
+  take: "winners" | "top_n";
+  n?: number;
+}
+
+export type GameConfig = {
+  format?: TournamentFormat;
+  match?: MatchConfig;
+  qualification?: QualificationRule;
+} & Record<string, unknown>;
+
+/** Match length for a tournament: best of N for every match, longer later rounds optional (knockout only). */
+export interface MatchConfig {
+  bestOf: number;
+  perRound?: { final?: number; semi?: number; quarter?: number };
 }
 
 export interface TournamentStanding {
   playerId: string;
+  framesFor: number;
+  framesAgainst: number;
   placement: number;
   played: number;
   wins: number;
@@ -4441,11 +4478,16 @@ export interface TournamentStanding {
   champion: boolean;
 }
 
-export interface TournamentView {
+export interface GameView {
   id: string;
   name: string;
   format: TournamentFormat;
-  status: TournamentStatus;
+  config: GameConfig;
+  gameType?: string;
+  /** Fields a game type adds to the view; trivia's questions, current question and scores. */
+  extra?: TriviaExtra;
+  seasonId: string | null;
+  status: GameStatus;
   siteId: string;
   siteName: string;
   maxPlayers: number | null;
@@ -4453,19 +4495,19 @@ export interface TournamentView {
   endsAt: string | null;
   tables: { id: string; name: string }[];
   entrantCount: number;
-  players: Record<string, TournamentPlayer>;
-  entrants: TournamentPlayer[];
+  players: Record<string, GamePlayer>;
+  entrants: GamePlayer[];
   rounds: number;
   matches: TournamentMatch[];
   standings: TournamentStanding[];
 }
 
-export interface TournamentLeaderboardEntry {
+export interface GameLeaderboardEntry {
   rank: number;
   playerId: string;
   name: string;
   username: string;
-  tournaments: number;
+  games: number;
   played: number;
   wins: number;
   points: number;
@@ -4477,23 +4519,30 @@ export interface PoolTableChoice {
   id: string;
   name: string;
   hasQr: boolean;
-  heldBy: { id: string; name: string; status: TournamentStatus } | null;
+  heldBy: { id: string; name: string; status: GameStatus } | null;
 }
 
-const tn = "/tournaments";
+const tn = "/games";
 const jsonBody = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) });
 
-export const getTournamentRights = (t: string) =>
+export const getGameRights = (t: string) =>
   request<{ canRun: boolean; canManageAccess: boolean }>(`${tn}/me`, {}, t);
-export const listTournaments = (t: string) => request<TournamentSummary[]>(tn, {}, t);
-export const getTournament = (t: string, id: string) => request<TournamentView>(`${tn}/${id}`, {}, t);
+export const listGames = (t: string) => request<GameSummary[]>(tn, {}, t);
+export const getGame = (t: string, id: string) => request<GameView>(`${tn}/${id}`, {}, t);
 export const listPoolTables = (t: string, siteId: string) =>
   request<PoolTableChoice[]>(`${tn}/pool-tables?siteId=${encodeURIComponent(siteId)}`, {}, t);
-export const createTournament = (
+export const createGame = (
   t: string,
   input: {
+    /** Blank is fine when a template supplies the name pattern. */
     name: string;
-    format: TournamentFormat;
+    templateId?: string | null;
+    seasonId?: string | null;
+    /** "tournament" (default) or "trivia". */
+    gameType?: string;
+    format?: TournamentFormat;
+    /** Type settings; for a tournament, `{ match: { bestOf: 3, perRound: { final: 5 } } }`. */
+    config?: Record<string, unknown>;
     siteId: string;
     locationIds: string[];
     startsAt: string;
@@ -4502,16 +4551,472 @@ export const createTournament = (
     openRegistration: boolean;
     takeTables: boolean;
   },
-) => request<TournamentView>(tn, jsonBody("POST", input), t);
-export const setTournamentRegistration = (t: string, id: string, open: boolean) =>
-  request<TournamentView>(`${tn}/${id}/registration/${open ? "open" : "close"}`, { method: "POST" }, t);
-export const startTournament = (t: string, id: string) =>
-  request<TournamentView>(`${tn}/${id}/start`, { method: "POST" }, t);
-export const cancelTournament = (t: string, id: string) =>
-  request<TournamentView>(`${tn}/${id}/cancel`, { method: "POST" }, t);
-export const removeTournamentEntrant = (t: string, id: string, playerId: string) =>
-  request<TournamentView>(`${tn}/${id}/entrants/${playerId}`, { method: "DELETE" }, t);
-export const setTournamentWinner = (
+) => request<GameView>(tn, jsonBody("POST", input), t);
+// ---- Players (staff view). Mirrors the web client. ----
+
+export interface GameHistory {
+  games: {
+    id: string;
+    name: string;
+    gameType: string;
+    status: GameStatus;
+    siteId: string;
+    startsAt: string;
+    placement: number | null;
+    champion: boolean;
+    played: number;
+    wins: number;
+    qualified: boolean;
+  }[];
+  trophies: { games: number; wins: number; played: number; titles: number };
+  visits: {
+    sessionId: string;
+    tableName: string;
+    siteName: string;
+    startedAt: string;
+    endedAt: string | null;
+    items: number;
+    totalMinor: number;
+  }[];
+}
+
+export interface StaffPlayer {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string;
+  phone: string | null;
+  status: "active" | "blocked";
+  marketingOptIn: boolean;
+  createdAt: string;
+  lastSeenAt: string | null;
+}
+
+export const listGamePlayers = (t: string, opts: { q?: string; limit?: number; offset?: number } = {}) => {
+  const qs = new URLSearchParams();
+  if (opts.q) qs.set("q", opts.q);
+  if (opts.limit) qs.set("limit", String(opts.limit));
+  if (opts.offset) qs.set("offset", String(opts.offset));
+  const tail = qs.toString();
+  return request<{ total: number; players: StaffPlayer[] }>(`${tn}/players${tail ? `?${tail}` : ""}`, {}, t);
+};
+export const getGamePlayer = (t: string, id: string) =>
+  request<GameHistory & { player: StaffPlayer }>(`${tn}/players/${encodeURIComponent(id)}`, {}, t);
+export const setGamePlayerBlocked = (t: string, id: string, blocked: boolean) =>
+  request<{ player: StaffPlayer }>(`${tn}/players/${encodeURIComponent(id)}/status`, jsonBody("PUT", { blocked }), t);
+
+// ---- Announcements, series, account tools ----
+
+/** What a passive channel (wall screen, table QR page, /play) shows of an announcement. */
+export interface GameAnnouncementNote {
+  id: string;
+  kind: AnnouncementKind;
+  title: string;
+  body: string;
+  gameId: string | null;
+  publishAt: string;
+}
+
+export type AnnouncementKind = "game_night" | "tournament" | "result" | "general";
+export type AnnouncementChannel = "email" | "web_push" | "wall_screen" | "qr_page";
+export type ReminderKind = "1d" | "1h" | "morning";
+
+export interface GameAnnouncement {
+  id: string;
+  siteId: string | null;
+  gameId: string | null;
+  gameName: string | null;
+  kind: AnnouncementKind;
+  title: string;
+  body: string;
+  channels: AnnouncementChannel[];
+  reminders: ReminderKind[];
+  audience: { scope: "site" | "all"; gameType?: string };
+  publishAt: string;
+  expiresAt: string | null;
+  status: "scheduled" | "sent" | "cancelled";
+  sentAt: string | null;
+  stats: { emailed?: number; pushed?: number };
+}
+
+export interface AnnouncementInput {
+  siteId?: string | null;
+  gameId?: string | null;
+  kind: AnnouncementKind;
+  title: string;
+  body: string;
+  channels: AnnouncementChannel[];
+  reminders: ReminderKind[];
+  audience?: { scope: "site" | "all"; gameType?: string } | null;
+  publishAt?: string | null;
+  expiresAt?: string | null;
+}
+
+export const listGameAnnouncements = (
+  t: string,
+  opts: { siteId?: string; status?: string } = {},
+) => {
+  const qs = new URLSearchParams();
+  if (opts.siteId) qs.set("siteId", opts.siteId);
+  if (opts.status) qs.set("status", opts.status);
+  const tail = qs.toString();
+  return request<GameAnnouncement[]>(`${tn}/announcements${tail ? `?${tail}` : ""}`, {}, t);
+};
+export const createGameAnnouncement = (t: string, input: AnnouncementInput) =>
+  request<GameAnnouncement>(`${tn}/announcements`, jsonBody("POST", input), t);
+export const cancelGameAnnouncement = (t: string, id: string) =>
+  request<GameAnnouncement>(`${tn}/announcements/${id}/cancel`, { method: "POST" }, t);
+export const announcementAudienceCount = (
+  t: string,
+  opts: { siteId?: string; scope: "site" | "all"; gameType?: string },
+) => {
+  const qs = new URLSearchParams({ scope: opts.scope });
+  if (opts.siteId) qs.set("siteId", opts.siteId);
+  if (opts.gameType) qs.set("gameType", opts.gameType);
+  return request<{ count: number }>(`${tn}/announcements/audience?${qs}`, {}, t);
+};
+export const announceGame = (t: string, gameId: string, publishAt?: string | null) =>
+  request<GameAnnouncement>(
+    `${tn}/${gameId}/announce`,
+    jsonBody("POST", { publishAt: publishAt ?? null }),
+    t,
+  );
+
+export interface GameCalendar {
+  games: {
+    id: string;
+    name: string;
+    gameType: string;
+    status: GameStatus;
+    siteId: string;
+    startsAt: string;
+  }[];
+  announcements: {
+    id: string;
+    title: string;
+    kind: AnnouncementKind;
+    status: string;
+    gameId: string | null;
+    publishAt: string;
+  }[];
+}
+export const getGameCalendar = (
+  t: string,
+  opts: { siteId?: string; from?: string; to?: string } = {},
+) => {
+  const qs = new URLSearchParams();
+  if (opts.siteId) qs.set("siteId", opts.siteId);
+  if (opts.from) qs.set("from", opts.from);
+  if (opts.to) qs.set("to", opts.to);
+  const tail = qs.toString();
+  return request<GameCalendar>(`${tn}/calendar${tail ? `?${tail}` : ""}`, {}, t);
+};
+
+export interface SeriesRule {
+  every: "week" | "month_first" | "month_last";
+  /** Monday is 0. */
+  weekday: number;
+  time: string;
+  leadDays: number;
+}
+export interface GameSeries {
+  id: string;
+  siteId: string;
+  name: string;
+  templateId: string;
+  rule: SeriesRule;
+  locationIds: string[];
+  announce: boolean;
+  active: boolean;
+  lastDate: string | null;
+}
+export const listGameSeries = (t: string, siteId?: string) =>
+  request<GameSeries[]>(
+    `${tn}/series${siteId ? `?siteId=${encodeURIComponent(siteId)}` : ""}`,
+    {},
+    t,
+  );
+export const createGameSeries = (
+  t: string,
+  input: {
+    siteId: string;
+    name: string;
+    templateId: string;
+    rule: SeriesRule;
+    locationIds: string[];
+    announce: boolean;
+  },
+) => request<GameSeries>(`${tn}/series`, jsonBody("POST", input), t);
+export const updateGameSeries = (
+  t: string,
+  id: string,
+  input: { name?: string; rule?: SeriesRule; announce?: boolean; active?: boolean },
+) => request<GameSeries>(`${tn}/series/${id}`, jsonBody("PATCH", input), t);
+
+export const mergeGamePlayers = (t: string, sourceId: string, intoId: string) =>
+  request<{ player: StaffPlayer }>(`${tn}/players/${sourceId}/merge`, jsonBody("POST", { intoId }), t);
+
+
+// ---- Trivia ----
+
+export interface TriviaQuestionInput {
+  text: string;
+  options: string[];
+  correctIndex: number;
+  points: number;
+  timeLimitS: number;
+}
+export interface TriviaQuestionView {
+  id: string;
+  position: number;
+  text: string;
+  options: string[];
+  points: number;
+  timeLimitS: number;
+  /** Absent in a player's view until the answer is revealed. */
+  correctIndex?: number;
+}
+export interface TriviaCurrent extends TriviaQuestionView {
+  status: "open" | "closed" | "revealed";
+  secondsLeft: number | null;
+  answered: number;
+  counts: number[] | null;
+}
+export interface TriviaScore {
+  playerId: string;
+  name: string;
+  username: string;
+  score: number;
+  placement: number;
+  correct: number;
+  answered: number;
+}
+export interface TriviaExtra {
+  total: number;
+  speedBonus: boolean;
+  current: TriviaCurrent | null;
+  /** Staff only. */
+  questions: TriviaQuestionView[];
+  scoreboard: TriviaScore[];
+  finished: boolean;
+}
+export interface QuestionSet {
+  id: string;
+  name: string;
+  category: string;
+  siteId: string | null;
+  archived: boolean;
+  count: number;
+  questions: TriviaQuestionInput[];
+}
+
+export const getTriviaGame = (t: string, id: string) =>
+  request<GameView>(`${tn}/${id}/trivia`, {}, t);
+export const setTriviaQuestions = (t: string, id: string, questions: TriviaQuestionInput[]) =>
+  request<GameView>(`${tn}/${id}/trivia/questions`, jsonBody("PUT", { questions }), t);
+export const importTriviaSet = (t: string, id: string, setId: string, replace: boolean) =>
+  request<GameView>(`${tn}/${id}/trivia/import`, jsonBody("POST", { setId, replace }), t);
+export const saveTriviaSet = (
+  t: string,
+  id: string,
+  input: { name: string; category?: string; siteOnly: boolean },
+) => request<QuestionSet>(`${tn}/${id}/trivia/save-set`, jsonBody("POST", input), t);
+export const triviaHost = (t: string, id: string, action: "next" | "close" | "reveal" | "finish") =>
+  request<GameView>(`${tn}/${id}/trivia/${action}`, { method: "POST" }, t);
+export const listQuestionSets = (
+  t: string,
+  opts: { siteId?: string; includeArchived?: boolean } = {},
+) => {
+  const qs = new URLSearchParams();
+  if (opts.siteId) qs.set("siteId", opts.siteId);
+  if (opts.includeArchived) qs.set("includeArchived", "true");
+  const tail = qs.toString();
+  return request<QuestionSet[]>(`${tn}/trivia/sets${tail ? `?${tail}` : ""}`, {}, t);
+};
+export const createQuestionSet = (
+  t: string,
+  input: {
+    name: string;
+    category?: string;
+    siteId?: string | null;
+    questions: TriviaQuestionInput[];
+  },
+) => request<QuestionSet>(`${tn}/trivia/sets`, jsonBody("POST", input), t);
+export const updateQuestionSet = (
+  t: string,
+  id: string,
+  input: {
+    name?: string;
+    category?: string;
+    questions?: TriviaQuestionInput[];
+    archived?: boolean;
+  },
+) => request<QuestionSet>(`${tn}/trivia/sets/${id}`, jsonBody("PATCH", input), t);
+export const parseTriviaCsv = (t: string, csv: string) =>
+  request<{ questions: TriviaQuestionInput[] }>(`${tn}/trivia/csv`, jsonBody("POST", { csv }), t);
+
+
+// ---- Seasons and qualification. Mirrors the web client. ----
+
+export interface GameSeason {
+  id: string;
+  name: string;
+  /** Null for a season across the whole organisation. */
+  siteId: string | null;
+  startsAt: string;
+  endsAt: string;
+  /** Points per placement, as a string key ("1": 10). */
+  points: Record<string, number>;
+  customPoints: boolean;
+  archived: boolean;
+  current: boolean;
+}
+
+export interface SeasonInput {
+  name: string;
+  siteId?: string | null;
+  startsAt: string;
+  endsAt: string;
+  points?: Record<string, number> | null;
+}
+
+export interface SeasonLeaderboard {
+  season: GameSeason;
+  games: number;
+  entries: (GameLeaderboardEntry & { playerId: string })[];
+}
+
+export interface QualifierRow {
+  playerId: string;
+  name: string;
+  fromGameId: string;
+  fromGameName: string;
+  placement: number;
+}
+
+export interface QualifierResult {
+  added: QualifierRow[];
+  already: QualifierRow[];
+  /** Taken out by staff earlier; they stay out. */
+  removed: QualifierRow[];
+  /** Qualified, but the game had no room left. */
+  full: QualifierRow[];
+  game?: GameView;
+}
+
+export const listGameSeasons = (t: string, opts: { siteId?: string; includeArchived?: boolean } = {}) => {
+  const qs = new URLSearchParams();
+  if (opts.siteId) qs.set("siteId", opts.siteId);
+  if (opts.includeArchived) qs.set("includeArchived", "true");
+  const tail = qs.toString();
+  return request<GameSeason[]>(`${tn}/seasons${tail ? `?${tail}` : ""}`, {}, t);
+};
+export const createGameSeason = (t: string, input: SeasonInput) =>
+  request<GameSeason>(`${tn}/seasons`, jsonBody("POST", input), t);
+export const updateGameSeason = (
+  t: string,
+  id: string,
+  input: Partial<Omit<SeasonInput, "siteId">> & { archived?: boolean },
+) => request<GameSeason>(`${tn}/seasons/${id}`, jsonBody("PATCH", input), t);
+export const getSeasonLeaderboard = (t: string, id: string) =>
+  request<SeasonLeaderboard>(`${tn}/seasons/${id}/leaderboard`, {}, t);
+export const previewGameQualifiers = (t: string, gameId: string) =>
+  request<QualifierResult>(`${tn}/${gameId}/qualifiers`, {}, t);
+export const fillGameQualifiers = (t: string, gameId: string) =>
+  request<QualifierResult>(`${tn}/${gameId}/qualifiers`, { method: "POST" }, t);
+
+// ---- Game templates. Mirrors the web client. ----
+
+export interface GameTemplateDefaults {
+  namePattern?: string;
+  maxPlayers?: number;
+  durationMinutes?: number;
+  registrationOpensHoursBefore?: number;
+  registrationClosesMinutesBefore?: number;
+  locationIds?: string[];
+}
+
+export interface GameAnnouncementDefaults {
+  title?: string;
+  body?: string;
+  channels?: string[];
+  reminders?: string[];
+}
+
+export interface GameTemplate {
+  id: string;
+  gameType: string;
+  name: string;
+  description: string;
+  config: GameConfig;
+  defaults: GameTemplateDefaults;
+  announcementDefaults: GameAnnouncementDefaults;
+  builtin: boolean;
+  siteId: string | null;
+  archived: boolean;
+  createdBy: string | null;
+  updatedAt: string | null;
+}
+
+export interface GameTemplateInput {
+  gameType: string;
+  name: string;
+  description?: string;
+  config: Record<string, unknown>;
+  defaults: GameTemplateDefaults;
+  announcementDefaults: GameAnnouncementDefaults;
+  siteId?: string | null;
+}
+
+export const listGameTemplates = (
+  t: string,
+  opts: { q?: string; scope?: "all" | "builtin" | "mine"; includeArchived?: boolean } = {},
+) => {
+  const qs = new URLSearchParams();
+  if (opts.q) qs.set("q", opts.q);
+  if (opts.scope) qs.set("scope", opts.scope);
+  if (opts.includeArchived) qs.set("includeArchived", "true");
+  const tail = qs.toString();
+  return request<GameTemplate[]>(`${tn}/templates${tail ? `?${tail}` : ""}`, {}, t);
+};
+export const getGameTemplate = (t: string, id: string) =>
+  request<GameTemplate>(`${tn}/templates/${encodeURIComponent(id)}`, {}, t);
+export const createGameTemplate = (t: string, input: GameTemplateInput) =>
+  request<GameTemplate>(`${tn}/templates`, jsonBody("POST", input), t);
+export const updateGameTemplate = (
+  t: string,
+  id: string,
+  input: Partial<Omit<GameTemplateInput, "gameType" | "siteId">> & { archived?: boolean },
+) => request<GameTemplate>(`${tn}/templates/${id}`, jsonBody("PATCH", input), t);
+export const deleteGameTemplate = (t: string, id: string) =>
+  request<{ ok: boolean }>(`${tn}/templates/${id}`, { method: "DELETE" }, t);
+export const duplicateGameTemplate = (t: string, id: string, name?: string, siteId?: string | null) =>
+  request<GameTemplate>(`${tn}/templates/${id}/duplicate`, jsonBody("POST", { name, siteId }), t);
+export const saveGameAsTemplate = (
+  t: string,
+  gameId: string,
+  input: { name: string; description?: string; siteOnly: boolean },
+) => request<GameTemplate>(`${tn}/${gameId}/save-as-template`, jsonBody("POST", input), t);
+
+export const addGameFrame = (
+  t: string,
+  id: string,
+  round: number,
+  position: number,
+  side: "a" | "b",
+  confirm = false,
+) => request<GameView>(`${tn}/${id}/matches/frame`, jsonBody("PUT", { round, position, side, confirm }), t);
+export const undoGameFrame = (t: string, id: string, round: number, position: number, confirm = false) =>
+  request<GameView>(`${tn}/${id}/matches/frame/undo`, jsonBody("POST", { round, position, confirm }), t);
+export const setGameRegistration = (t: string, id: string, open: boolean) =>
+  request<GameView>(`${tn}/${id}/registration/${open ? "open" : "close"}`, { method: "POST" }, t);
+export const startGame = (t: string, id: string) =>
+  request<GameView>(`${tn}/${id}/start`, { method: "POST" }, t);
+export const cancelGame = (t: string, id: string) =>
+  request<GameView>(`${tn}/${id}/cancel`, { method: "POST" }, t);
+export const removeGameEntrant = (t: string, id: string, playerId: string) =>
+  request<GameView>(`${tn}/${id}/entrants/${playerId}`, { method: "DELETE" }, t);
+export const setGameWinner = (
   t: string,
   id: string,
   round: number,
@@ -4519,13 +5024,13 @@ export const setTournamentWinner = (
   winnerId: string,
   confirm = false,
 ) =>
-  request<TournamentView>(
+  request<GameView>(
     `${tn}/${id}/matches/winner`,
     jsonBody("PUT", { round, position, winnerId, confirm }),
     t,
   );
-export const getTournamentLeaderboard = (t: string, period: string) =>
-  request<{ period: string; entries: TournamentLeaderboardEntry[] }>(
+export const getGameLeaderboard = (t: string, period: string) =>
+  request<{ period: string; entries: GameLeaderboardEntry[] }>(
     `${tn}/leaderboard?period=${period}`,
     {},
     t,
