@@ -3,7 +3,7 @@ import { useMemo } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { CardShell, Stack } from "@/components/home/CustomCards";
 import { compareToSchedule, statusText, statusTone, summarise, type ScheduleTone } from "@/domain/onShiftSchedule";
-import { agoText } from "@/domain/homeSummary";
+import { agoText, requestKindLabel, waitText } from "@/domain/homeSummary";
 import { DEFAULT_LOOK, type Look } from "@/domain/homeLayout";
 import type { ManagerOverviewData } from "@/features/managerOverview";
 import type { HomeSummaryApi } from "@/features/useHomeSummary";
@@ -26,6 +26,9 @@ export const DEFAULT_VIEW: Record<string, string> = {
   compliance_reviews: "summary",
   noticeboard: "number",
   device_battery: "list",
+  tables_now: "summary",
+  table_requests: "list",
+  table_ratings: "number",
 };
 
 // Where a row goes: the screens that already exist.
@@ -39,6 +42,7 @@ const GO = {
   inspections: "/kanban",
   compliance: "/hourly-compliance",
   noticeboard: "/noticeboard",
+  tables: "/tables",
 } as const;
 const go = (to: string) => () => router.push(to as never);
 
@@ -375,6 +379,95 @@ function DeviceBattery({ summary, view, look }: Props) {
   );
 }
 
+// ---- Table service ----
+
+function TablesNow({ summary, view, look }: Props) {
+  useThemeVersion();
+  const b = summary.state.data.tables;
+  const waiting = summary.status("tables") === "loading";
+  const open = b ? `${b.open}` : "";
+  return (
+    <CardShell look={look} title="Tables now" right={<Updated summary={summary} />}>
+      {!b ? (
+        waiting ? <Skeleton /> : null
+      ) : view === "number" ? (
+        <Pressable accessibilityRole="button" onPress={go(GO.tables)}>
+          <Text style={styles.big}>{open}<Text style={styles.unit}>  {b.open === 1 ? "table open" : "tables open"}</Text></Text>
+        </Pressable>
+      ) : view === "list" ? (
+        b.worst.length === 0 ? (
+          <Text style={styles.sub}>{b.open === 0 ? "No tables are open." : "No table needs anyone right now."}</Text>
+        ) : (
+          <View>
+            {b.worst.map((t, i) => (
+              <Pressable key={`${t.table}-${i}`} accessibilityRole="button" onPress={go(GO.tables)} style={[styles.person, i > 0 && styles.divider]}>
+                <View style={[styles.dot, { backgroundColor: t.level === "at_risk" ? colors.destructive : colors.warning }]} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name} numberOfLines={1}>{t.table}</Text>
+                  <Text style={styles.sub} numberOfLines={1}>{t.reason}{t.waiter ? ` · ${t.waiter}` : ""}</Text>
+                </View>
+              </Pressable>
+            ))}
+          </View>
+        )
+      ) : (
+        <Pressable accessibilityRole="button" onPress={go(GO.tables)}>
+          <Text style={styles.big}>{open}<Text style={styles.unit}>  {b.open === 1 ? "table open" : "tables open"}</Text></Text>
+          <Row label="At risk" count={b.atRisk} tone="bad" onPress={go(GO.tables)} />
+          <Row label="To watch" count={b.watch} tone="warn" onPress={go(GO.tables)} />
+        </Pressable>
+      )}
+    </CardShell>
+  );
+}
+
+function TableRequests({ summary, view, look }: Props) {
+  useThemeVersion();
+  const b = summary.state.data.tables;
+  const waiting = summary.status("tables") === "loading";
+  return (
+    <CardShell look={look} title="Guest requests" right={<Updated summary={summary} />}>
+      {!b ? (
+        waiting ? <Skeleton /> : null
+      ) : view === "number" || b.requestsWaiting === 0 ? (
+        <Pressable accessibilityRole="button" onPress={go(GO.tables)}>
+          <Text style={styles.big}>{b.requestsWaiting}<Text style={styles.unit}>  {b.requestsWaiting === 1 ? "request waiting" : "requests waiting"}</Text></Text>
+          {b.oldestWaitMinutes !== null && <Text style={styles.sub}>Longest wait {waitText(b.oldestWaitMinutes)}</Text>}
+        </Pressable>
+      ) : (
+        <View>
+          {b.waiting.map((r, i) => (
+            <Pressable key={`${r.table}-${r.kind}-${i}`} accessibilityRole="button" onPress={go(GO.tables)} style={[styles.listRow, i > 0 && styles.divider]}>
+              <Text style={styles.listName} numberOfLines={1}>{requestKindLabel(r.kind)} · {r.table}</Text>
+              <Text style={[styles.listCount, { color: r.minutes >= 10 ? colors.destructive : colors.mutedForeground }]}>{waitText(r.minutes)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+    </CardShell>
+  );
+}
+
+function TableRatings({ summary, look }: Props) {
+  useThemeVersion();
+  const b = summary.state.data.tables;
+  const waiting = summary.status("tables") === "loading";
+  return (
+    <CardShell look={look} title="Guest ratings" right={<Updated summary={summary} />}>
+      {!b ? (
+        waiting ? <Skeleton /> : null
+      ) : b.ratings.average === null ? (
+        <Text style={styles.sub}>No ratings yet in the last {b.ratings.days} days.</Text>
+      ) : (
+        <Pressable accessibilityRole="button" onPress={go(GO.tables)}>
+          <Text style={styles.big}>{b.ratings.average.toFixed(1)}<Text style={styles.unit}>  out of 5</Text></Text>
+          <Text style={styles.sub}>From {b.ratings.count} {b.ratings.count === 1 ? "rating" : "ratings"} in the last {b.ratings.days} days</Text>
+        </Pressable>
+      )}
+    </CardShell>
+  );
+}
+
 // ---- entry point ----
 
 interface Props {
@@ -406,6 +499,12 @@ export function OperationsCard({ id, summary, data, view, look }: { id: string; 
       return <Noticeboard {...p} />;
     case "device_battery":
       return <DeviceBattery {...p} />;
+    case "tables_now":
+      return <TablesNow {...p} />;
+    case "table_requests":
+      return <TableRequests {...p} />;
+    case "table_ratings":
+      return <TableRatings {...p} />;
     default:
       return null;
   }

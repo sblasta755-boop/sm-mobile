@@ -68,10 +68,11 @@ export default function NotificationsScreen() {
 
   const markAll = () => {
     const token = state.accessToken;
-    const ids = unread.map((n) => n.id);
+    const hasUnread = unread.length > 0;
     dispatch({ type: "MARK_NOTIFICATION_READ", id: "", all: true });
-    // One request, not one per notification (a long-lived account has hundreds).
-    if (token && ids.length) markNotificationsRead(token, ids).catch(() => {});
+    // One request, not one per notification (a long-lived account has hundreds). An empty list means every unread
+    // one the server holds for this person, not only the newest few the app has loaded.
+    if (token && hasUnread) markNotificationsRead(token, []).catch(() => {});
   };
 
   // Day labels and cards in one flat list, so only what is on screen gets built.

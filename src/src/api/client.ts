@@ -2035,6 +2035,77 @@ export function setPlatformOrganisationState(
   );
 }
 
+/** Download an organisation's archive (.zip) to the app's cache and return its file uri. */
+export async function downloadOrganisationArchive(
+  accessToken: string,
+  tenantId: string,
+  filename: string,
+): Promise<string> {
+  const FileSystem = await import("expo-file-system/legacy");
+  const target = `${FileSystem.cacheDirectory}${filename}`;
+  const token = await ensureFreshAccessToken(accessToken);
+  const result = await FileSystem.downloadAsync(
+    `${API_BASE_URL}/platform/organisations/${tenantId}/export`,
+    target,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (result.status < 200 || result.status >= 300) {
+    await FileSystem.deleteAsync(target, { idempotent: true });
+    throw new Error(result.status === 401 ? "Your session expired. Sign in again." : "Could not export the organisation.");
+  }
+  return result.uri;
+}
+
+export interface ImportedOrganisation {
+  tenantId: string;
+  name: string;
+  slug: string;
+  rowCounts: Record<string, number>;
+  files: number;
+}
+
+/** Rebuild an organisation from an archive made by Export on another server. It arrives suspended. */
+export async function importPlatformOrganisation(
+  accessToken: string,
+  uri: string,
+  filename: string,
+  slug?: string,
+): Promise<ImportedOrganisation> {
+  const send = (token: string) => {
+    const form = new FormData();
+    form.append("file", { uri, name: filename, type: "application/zip" } as unknown as Blob);
+    if (slug?.trim()) form.append("slug", slug.trim());
+    return fetch(`${API_BASE_URL}/platform/organisations/import`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    });
+  };
+  let response = await send(await ensureFreshAccessToken(accessToken));
+  if (response.status === 401) {
+    const renewed = await refreshAccessToken();
+    if (renewed) response = await send(renewed);
+  }
+  if (!response.ok) {
+    await throwForStatus(response);
+  }
+  return (await response.json()) as ImportedOrganisation;
+}
+
+/** Delete an organisation for good, as far as anyone can tell. `confirmName` must be the organisation's name. */
+export function deletePlatformOrganisation(
+  accessToken: string,
+  tenantId: string,
+  confirmName: string,
+  reason?: string,
+) {
+  return request<{ id: string; deleted: boolean }>(
+    `/platform/organisations/${tenantId}/delete`,
+    { method: "POST", body: JSON.stringify({ confirmName, reason: reason?.trim() || null }) },
+    accessToken,
+  );
+}
+
 export function updatePlatformSubscription(
   accessToken: string,
   tenantId: string,
@@ -4406,6 +4477,8 @@ export interface GameSummary {
   name: string;
   /** "tournament" or "trivia". */
   gameType?: string;
+  /** The game's settings, including any entry fee and registration requirements. */
+  config?: GameConfig;
   format: TournamentFormat;
   status: GameStatus;
   siteId: string;
@@ -4423,6 +4496,8 @@ export interface GamePlayer {
   seed?: number | null;
   /** Set when the player was invited because of a finish in this other game (a super tournament). */
   qualifiedFromGameId?: string | null;
+  /** Staff only: where this player stands on the entry fee. */
+  payment?: EntryPayment;
 }
 
 export interface TournamentMatch {
@@ -4454,10 +4529,59 @@ export interface QualificationRule {
   n?: number;
 }
 
+/** An entry fee. There is no card gateway: "card", "cash" and "eft" say how a player means to pay, the host's
+ * instructions and optional pay link say how, and staff confirm the payment. */
+export type EntryPaymentMethod = "card" | "cash" | "eft";
+export interface PaymentConfig {
+  feeMinor: number;
+  currency: string;
+  methods: EntryPaymentMethod[];
+  recommended?: EntryPaymentMethod;
+  instructions?: string;
+  link?: string;
+  requirePaidToStart: boolean;
+}
+/** What a game asks players for beyond a username and email. */
+export interface RegistrationConfig {
+  fullName: boolean;
+  phone: "off" | "optional" | "required";
+}
+export type PaymentStatus = "none" | "pending" | "paid" | "waived" | "refund_due" | "refunded";
+export interface EntryPayment {
+  status: PaymentStatus;
+  method: EntryPaymentMethod | null;
+  paidMinor: number | null;
+  refundedMinor?: number | null;
+  note?: string | null;
+}
+/** A player owed money back (paid, then left or the game was cancelled) or already refunded. */
+export interface GameRefund {
+  playerId: string;
+  name: string;
+  status: "refund_due" | "refunded";
+  method: EntryPaymentMethod | null;
+  paidMinor: number | null;
+  refundedMinor: number | null;
+  note: string | null;
+}
+
+/** The banner behind a game's page: theme colours, one colour, or a picture. */
+export interface BannerConfig {
+  mode: "theme" | "color" | "image";
+  color?: string;
+  /** A path from uploadImage. */
+  image?: string;
+  /** How much to darken a picture so the text stays readable, 0 to 80. */
+  darken?: number;
+}
+
 export type GameConfig = {
+  banner?: BannerConfig;
   format?: TournamentFormat;
   match?: MatchConfig;
   qualification?: QualificationRule;
+  payment?: PaymentConfig;
+  registration?: RegistrationConfig;
 } & Record<string, unknown>;
 
 /** Match length for a tournament: best of N for every match, longer later rounds optional (knockout only). */
@@ -4486,6 +4610,21 @@ export interface GameView {
   gameType?: string;
   /** Fields a game type adds to the view; trivia's questions, current question and scores. */
   extra?: TriviaExtra;
+  /** Staff only, for a game with an entry fee. */
+  paymentSummary?: {
+    feeMinor: number;
+    currency: string;
+    paid: number;
+    pending: number;
+    waived: number;
+    collectedMinor: number;
+    refundDue: number;
+    refundDueMinor: number;
+    refunded: number;
+    refundedMinor: number;
+  };
+  /** Staff only: who is owed a refund or has had one. */
+  refunds?: GameRefund[];
   seasonId: string | null;
   status: GameStatus;
   siteId: string;
@@ -4500,6 +4639,35 @@ export interface GameView {
   rounds: number;
   matches: TournamentMatch[];
   standings: TournamentStanding[];
+  /** Staff only: what may still be changed, and when the time and match format lock. */
+  edit?: GameEditState;
+  /** Only on the reply to an edit that told the registered players: how many were reached. */
+  notified?: { email: number; push: number };
+}
+
+export interface GameEditState {
+  canEdit: boolean;
+  /** Minutes before the start at which the time and match format lock; 0 means only once the game starts. */
+  lockMinutes: number;
+  structureLocksAt: string | null;
+  structureLocked: boolean;
+  /** Whether the game has a bracket format (a tournament). */
+  hasMatchFormat: boolean;
+}
+
+export interface GameEditInput {
+  name?: string;
+  startsAt?: string;
+  endsAt?: string;
+  maxPlayers?: number;
+  seasonId?: string;
+  clearSeason?: boolean;
+  clearEnd?: boolean;
+  clearMax?: boolean;
+  format?: TournamentFormat;
+  match?: MatchConfig;
+  /** Tell the registered players when the time or format changes. The server's default is yes. */
+  notifyPlayers?: boolean;
 }
 
 export interface GameLeaderboardEntry {
@@ -4856,6 +5024,14 @@ export const parseTriviaCsv = (t: string, csv: string) =>
   request<{ questions: TriviaQuestionInput[] }>(`${tn}/trivia/csv`, jsonBody("POST", { csv }), t);
 
 
+/** Staff record an entry fee as paid (how, and how much), waived, or still pending. */
+export const setEntryPayment = (
+  t: string,
+  gameId: string,
+  playerId: string,
+  input: { status: "paid" | "pending" | "waived" | "refunded"; method?: EntryPaymentMethod; amountMinor?: number; note?: string },
+) => request<GameView>(`${tn}/${gameId}/entrants/${playerId}/payment`, jsonBody("PUT", input), t);
+
 // ---- Seasons and qualification. Mirrors the web client. ----
 
 export interface GameSeason {
@@ -5008,6 +5184,12 @@ export const addGameFrame = (
 ) => request<GameView>(`${tn}/${id}/matches/frame`, jsonBody("PUT", { round, position, side, confirm }), t);
 export const undoGameFrame = (t: string, id: string, round: number, position: number, confirm = false) =>
   request<GameView>(`${tn}/${id}/matches/frame/undo`, jsonBody("POST", { round, position, confirm }), t);
+export const updateGame = (t: string, id: string, input: GameEditInput) =>
+  request<GameView>(`${tn}/${id}`, jsonBody("PATCH", input), t);
+export const getGameEditWindow = (t: string) =>
+  request<{ minutes: number; options: number[] }>(`${tn}/edit-window`, {}, t);
+export const setGameEditWindow = (t: string, minutes: number) =>
+  request<{ minutes: number; options: number[] }>(`${tn}/edit-window`, jsonBody("PUT", { minutes }), t);
 export const setGameRegistration = (t: string, id: string, open: boolean) =>
   request<GameView>(`${tn}/${id}/registration/${open ? "open" : "close"}`, { method: "POST" }, t);
 export const startGame = (t: string, id: string) =>
@@ -5033,5 +5215,191 @@ export const getGameLeaderboard = (t: string, period: string) =>
   request<{ period: string; entries: GameLeaderboardEntry[] }>(
     `${tn}/leaderboard?period=${period}`,
     {},
+    t,
+  );
+
+/** The organisation's default banner for its game pages (null means the theme colours). */
+export const getGameBanner = (t: string) => request<{ banner: BannerConfig | null }>(`${tn}/banner`, {}, t);
+export const setGameBanner = (t: string, banner: BannerConfig | null) =>
+  request<{ banner: BannerConfig | null }>(`${tn}/banner`, jsonBody("PUT", { banner }), t);
+
+/** A house rule: a short title, a kind and a picture, shown to players and printable as a sign. */
+export interface HouseRule {
+  id: string;
+  text: string;
+  detail: string;
+  kind: "prohibit" | "allow" | "note";
+  icon: string;
+  show: boolean;
+}
+export const getHouseRules = (t: string) => request<{ rules: HouseRule[] }>(`${tn}/rules`, {}, t);
+export const setHouseRules = (t: string, rules: HouseRule[]) =>
+  request<{ rules: HouseRule[] }>(`${tn}/rules`, jsonBody("PUT", { rules }), t);
+
+// ---- Platform console: sign-in analytics (GET /platform/logins/*) ----
+export type LoginTotals = {
+  logins: number;
+  failures: number;
+  successRate: number | null;
+  lockouts: number;
+  resets: number;
+};
+export type LoginOverview = {
+  days: number;
+  retentionDays: number;
+  kpis: LoginTotals & {
+    uniqueUsers: number;
+    dau: number;
+    wau: number;
+    mau: number;
+    previous: LoginTotals;
+  };
+  series: { day: string; logins: number; failures: number; lockouts: number; resets: number; active: number }[];
+};
+export type LoginCoverage = { days: number; effectiveDays: number; retentionDays: number };
+export type LoginSecurity = LoginCoverage & {
+  topIps: {
+    ip: string;
+    country: string | null;
+    attempts: number;
+    failures: number;
+    successes: number;
+    targets: number;
+    lastSeen: string | null;
+    suspicious: boolean;
+  }[];
+  suspiciousIps: number;
+  failureReasons: { reason: string; count: number }[];
+  unknownEmail: { attempts: number; distinctTargets: number };
+  lockouts: number;
+  lockedRejected: number;
+  resets: { requested: number; completed: number; otpFailed: number };
+  refreshReuse: {
+    count: number;
+    recent: { at: string; userId: string | null; name: string | null; ip: string | null; country: string | null; tenantName: string | null }[];
+  };
+  atRiskAccounts: {
+    userId: string;
+    name: string;
+    email: string;
+    failedCount: number;
+    lockedAt: string | null;
+    tenantId: string;
+    tenantName: string;
+  }[];
+};
+export type LoginCount = { label: string; count: number };
+export type LoginDevices = LoginCoverage & {
+  browsers: LoginCount[];
+  os: LoginCount[];
+  deviceClass: LoginCount[];
+  client: LoginCount[];
+  heatmap: number[][];
+};
+export type LoginGeo = LoginCoverage & {
+  available: boolean;
+  countries: { code: string; logins: number; failures: number }[];
+  cities: { country: string; city: string; count: number }[];
+  unlocated: number;
+};
+export type LoginSessions = LoginCoverage & {
+  active: number;
+  activeByRole: { role: string; count: number }[];
+  recent: {
+    since: string;
+    ip: string | null;
+    name: string;
+    role: string;
+    tenantName: string;
+    browser: string;
+    os: string;
+    client: string;
+  }[];
+  length: { buckets: { label: string; count: number }[]; signedOut: number; neverSignedOut: number };
+};
+export type LoginEventRow = {
+  id: string;
+  at: string;
+  event: string;
+  reason: string | null;
+  userId: string | null;
+  name: string | null;
+  email: string | null;
+  role: string | null;
+  tenantId: string | null;
+  tenantName: string | null;
+  ip: string | null;
+  country: string | null;
+  city: string | null;
+  browser: string | null;
+  os: string | null;
+  deviceClass: string | null;
+  client: string | null;
+  method: string;
+};
+export type LoginEventsPage = LoginCoverage & {
+  page: number;
+  pageSize: number;
+  total: number;
+  items: LoginEventRow[];
+};
+export type LoginSettings = {
+  retentionDays: number;
+  options: number[];
+  geoAvailable: boolean;
+  rawEvents: number;
+  oldestEvent: string | null;
+};
+export type LoginEventsQuery = NotificationStatsQuery & {
+  event?: string;
+  reason?: string;
+  ip?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+};
+const loginQuery = (q: LoginEventsQuery | NotificationStatsQuery) =>
+  notificationQuery(q, {
+    event: (q as LoginEventsQuery).event,
+    reason: (q as LoginEventsQuery).reason,
+    ip: (q as LoginEventsQuery).ip,
+    q: (q as LoginEventsQuery).q,
+    page: (q as LoginEventsQuery).page,
+    pageSize: (q as LoginEventsQuery).pageSize,
+  });
+export const getPlatformLoginOverview = (t: string, q: NotificationStatsQuery) =>
+  request<LoginOverview>(`/platform/logins/overview?${notificationQuery(q)}`, {}, t);
+export const getPlatformLoginSecurity = (t: string, q: NotificationStatsQuery) =>
+  request<LoginSecurity>(`/platform/logins/security?${notificationQuery(q)}`, {}, t);
+export const getPlatformLoginDevices = (t: string, q: NotificationStatsQuery) =>
+  request<LoginDevices>(`/platform/logins/devices?${notificationQuery(q)}`, {}, t);
+export const getPlatformLoginGeo = (t: string, q: NotificationStatsQuery) =>
+  request<LoginGeo>(`/platform/logins/geo?${notificationQuery(q)}`, {}, t);
+export const getPlatformLoginSessions = (t: string, q: NotificationStatsQuery) =>
+  request<LoginSessions>(`/platform/logins/sessions?${notificationQuery(q)}`, {}, t);
+export const listPlatformLoginEvents = (t: string, q: LoginEventsQuery) =>
+  request<LoginEventsPage>(`/platform/logins/events?${loginQuery(q)}`, {}, t);
+/** Downloads the sign-in events as a CSV into the cache and returns its file path, ready to share. */
+export async function exportPlatformLoginEventsCsv(accessToken: string, q: LoginEventsQuery): Promise<string> {
+  const FileSystem = await import("expo-file-system/legacy");
+  const target = `${FileSystem.cacheDirectory}sign-in-events.csv`;
+  const token = await ensureFreshAccessToken(accessToken);
+  const result = await FileSystem.downloadAsync(
+    `${API_BASE_URL}/platform/logins/events/export?${loginQuery({ ...q, page: undefined, pageSize: undefined })}`,
+    target,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (result.status < 200 || result.status >= 300) {
+    await FileSystem.deleteAsync(target, { idempotent: true });
+    throw new Error(result.status === 401 ? "Your session expired. Sign in again." : "Could not export the events.");
+  }
+  return result.uri;
+}
+export const getPlatformLoginSettings = (t: string) =>
+  request<LoginSettings>("/platform/logins/settings", {}, t);
+export const savePlatformLoginSettings = (t: string, retentionDays: number) =>
+  request<LoginSettings>(
+    "/platform/logins/settings",
+    { method: "PUT", body: JSON.stringify({ retentionDays }) },
     t,
   );

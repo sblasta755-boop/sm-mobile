@@ -53,6 +53,18 @@ export interface DevicesBlock {
   lowest: { userName: string; batteryLevel: number }[];
 }
 
+export interface TablesBlock {
+  open: number;
+  atRisk: number;
+  watch: number;
+  requestsWaiting: number;
+  billsWaiting: number;
+  oldestWaitMinutes: number | null;
+  waiting: { table: string; kind: string; minutes: number }[];
+  worst: { table: string; level: "at_risk" | "watch"; reason: string; waiter: string | null }[];
+  ratings: { average: number | null; count: number; days: number };
+}
+
 export interface HomeSummaryData {
   approvals?: ApprovalsBlock;
   maintenance?: MaintenanceBlock;
@@ -62,6 +74,7 @@ export interface HomeSummaryData {
   compliance?: ComplianceBlock;
   noticeboard?: NoticeboardBlock;
   devices?: DevicesBlock;
+  tables?: TablesBlock;
 }
 
 export type BlockName = keyof HomeSummaryData;
@@ -76,6 +89,9 @@ export const BLOCKS_FOR_CARD: Record<string, BlockName[]> = {
   compliance_reviews: ["compliance"],
   noticeboard: ["noticeboard"],
   device_battery: ["devices"],
+  tables_now: ["tables"],
+  table_requests: ["tables"],
+  table_ratings: ["tables"],
 };
 
 export const OPERATIONS_IDS = [
@@ -88,6 +104,9 @@ export const OPERATIONS_IDS = [
   "compliance_reviews",
   "noticeboard",
   "device_battery",
+  "tables_now",
+  "table_requests",
+  "table_ratings",
 ] as const;
 export const isOperationsCard = (id: string) => (OPERATIONS_IDS as readonly string[]).includes(id);
 
@@ -162,7 +181,22 @@ const BLOCK_OF: Record<string, BlockName | undefined> = {
   compliance_reviews: "compliance",
   noticeboard: "noticeboard",
   device_battery: "devices",
+  tables_now: "tables",
+  table_requests: "tables",
+  table_ratings: "tables",
 };
+
+/** How long a guest has waited: "3 min", "1h 05m". */
+export function waitText(minutes: number): string {
+  const total = Math.max(0, Math.round(minutes));
+  if (total < 60) return `${total} min`;
+  return `${Math.floor(total / 60)}h ${String(total % 60).padStart(2, "0")}m`;
+}
+
+/** What a guest request is called on the card. */
+export function requestKindLabel(kind: string): string {
+  return kind === "bill" ? "Bill" : kind === "assistance" ? "Needs help" : kind === "complaint" ? "Complaint" : kind;
+}
 
 export function operationsAvailable(id: string, status: (block: BlockName) => BlockStatus, attendanceOn: boolean): boolean {
   if (!isOperationsCard(id)) return false;

@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
-import { Screen } from "@/components/Screen";
-import { Button } from "@/components/Button";
+import { FormSteps, type FormStep } from "@/components/FormSteps";
 import { appAlert } from "@/components/Dialog";
 import {
   announcementAudienceCount,
@@ -112,17 +111,14 @@ export default function GameAnnouncementScreen() {
     </Pressable>
   );
 
-  return (
-    <Screen
-      title="New announcement"
-      backTo="/games"
-      footer={
-        <Button disabled={saving || !siteId || !title.trim() || channels.length === 0} loading={saving} onPress={submit}>
-          {laterHours ? "Schedule" : "Send now"}
-        </Button>
-      }
-    >
-      <View style={styles.stack}>
+  const steps: FormStep[] = [
+    {
+      key: "what",
+      title: "What",
+      blurb: "Where it happens and what it is about.",
+      blocked: siteId ? null : "Choose a site",
+      content: (
+        <>
         <Text style={styles.muted}>
           Emails and phone notifications only go to players who asked to hear about game nights.
         </Text>
@@ -144,6 +140,16 @@ export default function GameAnnouncementScreen() {
           </View>
           <Text style={styles.muted}>Placeholders: {"{name} {weekday} {date} {time} {month} {site}"}</Text>
         </View>
+        </>
+      ),
+    },
+    {
+      key: "message",
+      title: "Message",
+      blurb: "What players read, and where it shows.",
+      blocked: !title.trim() ? "Write a title" : channels.length === 0 ? "Choose at least one place" : null,
+      content: (
+        <>
         <View style={styles.field}>
           <Text style={styles.label}>Title</Text>
           <TextInput value={title} onChangeText={setTitle} maxLength={120} style={styles.input} accessibilityLabel="Title" />
@@ -165,6 +171,16 @@ export default function GameAnnouncementScreen() {
             {CHANNELS.map((c) => chip(c.label, channels.includes(c.key), () => setChannels((p) => toggle(p, c.key))))}
           </View>
         </View>
+        </>
+      ),
+    },
+    {
+      key: "reach",
+      title: "Audience and timing",
+      blurb: "Who is told, any reminders, and when it goes out.",
+      blocked: null,
+      content: (
+        <>
         {sends && (
           <View style={styles.field}>
             <Text style={styles.label}>Who gets the email or notification</Text>
@@ -200,8 +216,20 @@ export default function GameAnnouncementScreen() {
             </View>
           )}
         </View>
-      </View>
-    </Screen>
+        </>
+      ),
+    },
+  ];
+
+  return (
+    <FormSteps
+      title="New announcement"
+      backTo="/games"
+      steps={steps}
+      submitLabel={laterHours ? "Schedule" : "Send now"}
+      saving={saving}
+      onSubmit={submit}
+    />
   );
 }
 

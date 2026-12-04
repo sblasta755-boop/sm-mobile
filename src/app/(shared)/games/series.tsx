@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { router } from "expo-router";
 import { Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
-import { Screen } from "@/components/Screen";
-import { Button } from "@/components/Button";
+import { FormSteps, type FormStep } from "@/components/FormSteps";
 import { appAlert } from "@/components/Dialog";
 import {
   createGameSeries,
@@ -86,17 +85,14 @@ export default function GameSeriesScreen() {
     </Pressable>
   );
 
-  return (
-    <Screen
-      title="New recurring game"
-      backTo="/games"
-      footer={
-        <Button disabled={saving || !name.trim() || !siteId || !templateId} loading={saving} onPress={submit}>
-          Save
-        </Button>
-      }
-    >
-      <View style={styles.stack}>
+  const steps: FormStep[] = [
+    {
+      key: "game",
+      title: "The game",
+      blurb: "What to call it, where, and which template it is made from.",
+      blocked: !name.trim() ? "Give it a name" : !siteId || !templateId ? "Choose a site and a template" : null,
+      content: (
+        <>
         <View style={styles.field}>
           <Text style={styles.label}>Name</Text>
           <TextInput value={name} onChangeText={setName} maxLength={120} style={styles.input} accessibilityLabel="Name" />
@@ -111,6 +107,34 @@ export default function GameSeriesScreen() {
           <Text style={styles.label}>Template</Text>
           <View style={styles.chips}>{templates.map((t) => chip(t.name, t.id === templateId, () => setTemplateId(t.id)))}</View>
         </View>
+        <View style={styles.field}>
+          <Text style={styles.label}>Pool tables</Text>
+          {tables.length === 0 ? (
+            <Text style={styles.muted}>This site has no pool tables.</Text>
+          ) : (
+            <View style={styles.chips}>
+              {tables.map((t) =>
+                chip(t.name, picked.includes(t.id), () =>
+                  setPicked((p) => (p.includes(t.id) ? p.filter((x) => x !== t.id) : [...p, t.id])),
+                ),
+              )}
+            </View>
+          )}
+        </View>
+        <View style={styles.row}>
+          <Text style={[styles.body, styles.grow]}>Announce each game when it is created</Text>
+          <Switch value={announce} onValueChange={setAnnounce} />
+        </View>
+        </>
+      ),
+    },
+    {
+      key: "schedule",
+      title: "Schedule",
+      blurb: "How often it happens and when each game is created.",
+      blocked: null,
+      content: (
+        <>
         <View style={styles.field}>
           <Text style={styles.label}>How often</Text>
           <View style={styles.chips}>
@@ -137,26 +161,20 @@ export default function GameSeriesScreen() {
             accessibilityLabel="Days ahead"
           />
         </View>
-        <View style={styles.field}>
-          <Text style={styles.label}>Pool tables</Text>
-          {tables.length === 0 ? (
-            <Text style={styles.muted}>This site has no pool tables.</Text>
-          ) : (
-            <View style={styles.chips}>
-              {tables.map((t) =>
-                chip(t.name, picked.includes(t.id), () =>
-                  setPicked((p) => (p.includes(t.id) ? p.filter((x) => x !== t.id) : [...p, t.id])),
-                ),
-              )}
-            </View>
-          )}
-        </View>
-        <View style={styles.row}>
-          <Text style={[styles.body, styles.grow]}>Announce each game when it is created</Text>
-          <Switch value={announce} onValueChange={setAnnounce} />
-        </View>
-      </View>
-    </Screen>
+        </>
+      ),
+    },
+  ];
+
+  return (
+    <FormSteps
+      title="New recurring game"
+      backTo="/games"
+      steps={steps}
+      submitLabel="Save"
+      saving={saving}
+      onSubmit={submit}
+    />
   );
 }
 

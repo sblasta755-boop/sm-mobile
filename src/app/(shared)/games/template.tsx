@@ -1,8 +1,11 @@
 import { useEffect, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { Screen } from "@/components/Screen";
-import { Button } from "@/components/Button";
+import { EntryFields } from "@/components/EntryFields";
+import { BannerFields } from "@/components/BannerFields";
+import { bannerDraftProblem, bannerFromDraft, draftFromBanner, emptyBannerDraft, type BannerDraft } from "@/domain/banner";
+import { FormSteps, type FormStep } from "@/components/FormSteps";
+import { configFromDraft, draftFromConfig, emptyEntryDraft, entryDraftProblem, type EntryDraft } from "@/domain/payment";
 import { appAlert } from "@/components/Dialog";
 import {
   createGameTemplate,
@@ -99,6 +102,8 @@ export default function GameTemplateScreen() {
           setBody(t.announcementDefaults.body ?? "");
           setChannels(t.announcementDefaults.channels ?? []);
           setReminders(t.announcementDefaults.reminders ?? []);
+          setEntry(draftFromConfig(t.config));
+          setBanner(draftFromBanner(t.config.banner));
         })
         .catch((e) =>
           appAlert(
@@ -112,6 +117,9 @@ export default function GameTemplateScreen() {
         .catch(() => undefined);
     }
   }, [token, id, fromGame]);
+
+  const [entry, setEntry] = useState<EntryDraft>(emptyEntryDraft());
+  const [banner, setBanner] = useState<BannerDraft>(emptyBannerDraft());
 
   const num = (v: string) => (v.trim() ? Number(v) : undefined);
 
@@ -150,6 +158,8 @@ export default function GameTemplateScreen() {
             config: {
               format,
               ...lengthConfig(length, format === "round_robin"),
+              ...configFromDraft(entry),
+              banner: bannerFromDraft(banner),
             },
             defaults,
             announcementDefaults,
@@ -162,6 +172,8 @@ export default function GameTemplateScreen() {
             config: {
               format,
               ...lengthConfig(length, format === "round_robin"),
+              ...configFromDraft(entry),
+              banner: bannerFromDraft(banner),
             },
             defaults,
             announcementDefaults,
@@ -208,27 +220,14 @@ export default function GameTemplateScreen() {
     </View>
   );
 
-  return (
-    <Screen
-      title={
-        existing
-          ? "Edit template"
-          : fromGame
-            ? "Save as template"
-            : "New template"
-      }
-      backTo="/games"
-      footer={
-        <Button
-          disabled={!name.trim() || saving}
-          loading={saving}
-          onPress={submit}
-        >
-          Save template
-        </Button>
-      }
-    >
-      <View style={styles.stack}>
+  const steps: FormStep[] = [
+    {
+      key: "basics",
+      title: "Basics",
+      blurb: fromGame ? "Name the template." : "Name it and choose the kind of game and where it can be used.",
+      blocked: name.trim() ? null : "Give the template a name",
+      content: (
+        <>
         <Text style={styles.muted}>
           A template only fills in a new game. Changing it later does not change
           games already made.
@@ -237,13 +236,13 @@ export default function GameTemplateScreen() {
         {field("Description (optional)", description, setDescription, {
           maxLength: 500,
         })}
-        {fromGame ? (
+          {fromGame ? (
           <Text style={styles.muted}>
             Keeps the game&apos;s settings and tables for its site, not its
             players or results.
           </Text>
-        ) : (
-          <>
+          ) : (
+            <>
             <View style={styles.field}>
               <Text style={styles.label}>Format</Text>
               <View style={styles.chips}>
@@ -255,11 +254,6 @@ export default function GameTemplateScreen() {
                 )}
               </View>
             </View>
-            <MatchLength
-              value={length}
-              onChange={setLength}
-              knockout={format === "single_elim"}
-            />
             {!existing && (
               <View style={styles.field}>
                 <Text style={styles.label}>Available at</Text>
@@ -273,6 +267,26 @@ export default function GameTemplateScreen() {
                 </View>
               </View>
             )}
+            </>
+          )}
+        </>
+      ),
+    },
+    ...(fromGame
+      ? []
+      : [
+          {
+            key: "rules",
+            title: "Match rules and limits",
+            blurb: "How long matches are, the game's name and size. All optional.",
+            blocked: null,
+            content: (
+              <>
+            <MatchLength
+              value={length}
+              onChange={setLength}
+              knockout={format === "single_elim"}
+            />
             {field("Game name pattern", pattern, setPattern, {
               maxLength: 120,
               placeholder: "{weekday} knockout, {date}",
@@ -299,6 +313,30 @@ export default function GameTemplateScreen() {
               },
             )}
 
+              </>
+            ),
+          },
+          {
+            key: "entry",
+            title: "Entry and registration",
+            blurb: "An optional entry fee, and what players must give to enter. Optional.",
+            blocked: entryDraftProblem(entry),
+            content: <EntryFields value={entry} onChange={setEntry} />,
+          },
+          {
+            key: "banner",
+            title: "Banner",
+            blurb: "The look of game pages made from this template. Optional.",
+            blocked: bannerDraftProblem(banner),
+            content: <BannerFields value={banner} onChange={setBanner} scope="game" preview={name} />,
+          },
+          {
+            key: "announce",
+            title: "Announcement",
+            blurb: "Wording and reminders used when a game made from this is announced. Optional.",
+            blocked: null,
+            content: (
+              <>
             <Text style={styles.heading}>Announcement</Text>
             {field("Title", title, setTitle, { maxLength: 160 })}
             {field("Message", body, setBody, {
@@ -326,10 +364,21 @@ export default function GameTemplateScreen() {
                 )}
               </View>
             </View>
-          </>
-        )}
-      </View>
-    </Screen>
+              </>
+            ),
+          },
+        ]),
+  ];
+
+  return (
+    <FormSteps
+      title={existing ? "Edit template" : fromGame ? "Save as template" : "New template"}
+      backTo="/games"
+      steps={steps}
+      submitLabel="Save template"
+      saving={saving}
+      onSubmit={submit}
+    />
   );
 }
 

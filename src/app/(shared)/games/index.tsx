@@ -11,6 +11,9 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "@/components/Screen";
+import { EditWindowSettings } from "@/components/EditWindowSettings";
+import { HouseRulesSettings } from "@/components/HouseRulesSettings";
+import { BannerSettings } from "@/components/BannerFields";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import { GameLeaderboard } from "@/components/GameLeaderboard";
@@ -62,7 +65,7 @@ import {
   useThemeVersion,
 } from "@/theme";
 
-type Tab = "list" | "templates" | "seasons" | "questions" | "announcements" | "series" | "players" | "leaderboard";
+type Tab = "list" | "templates" | "seasons" | "questions" | "announcements" | "series" | "banner" | "rules" | "players" | "leaderboard";
 const TAB_LABEL: Record<Tab, string> = {
   list: "Games",
   templates: "Templates",
@@ -70,6 +73,8 @@ const TAB_LABEL: Record<Tab, string> = {
   questions: "Questions",
   announcements: "Announcements",
   series: "Recurring",
+  banner: "Banner",
+  rules: "House rules",
   players: "Players",
   leaderboard: "Leaderboard",
 };
@@ -81,6 +86,8 @@ const TAB_ICON: Record<Tab, React.ComponentProps<typeof Ionicons>["name"]> = {
   questions: "help-circle-outline",
   announcements: "megaphone-outline",
   series: "repeat-outline",
+  banner: "color-palette-outline",
+  rules: "list-outline",
   players: "people-outline",
   leaderboard: "podium-outline",
 };
@@ -273,8 +280,8 @@ export default function GamesScreen() {
   return (
     <Screen title="Games" backTo={homePath}>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabs} style={styles.tabsScroll}>
-        {(["list", "templates", "seasons", "questions", "announcements", "series", "players", "leaderboard"] as const)
-          .filter((t) => !["players", "announcements", "series", "questions"].includes(t) || canRun)
+        {(["list", "templates", "seasons", "questions", "announcements", "series", "banner", "rules", "players", "leaderboard"] as const)
+          .filter((t) => !["players", "announcements", "series", "questions", "banner", "rules"].includes(t) || canRun)
           .map((t) => (
             <Pressable
               key={t}
@@ -494,6 +501,13 @@ export default function GamesScreen() {
             ))
           )}
         </View>
+      ) : tab === "rules" ? (
+        <View style={styles.stack}>
+          <EditWindowSettings canRun={canRun} />
+          <HouseRulesSettings />
+        </View>
+      ) : tab === "banner" ? (
+        <BannerSettings />
       ) : tab === "series" ? (
         <View style={styles.stack}>
           <Button

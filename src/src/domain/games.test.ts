@@ -1,5 +1,8 @@
 import type { TournamentMatch } from "@/api/client";
 import {
+  editLockLabel,
+  editLockNote,
+  movedTimes,
   canPick,
   clampLength,
   fromMatchConfig,
@@ -107,5 +110,31 @@ describe("qualification", () => {
 describe("pointsFromFields", () => {
   it("falls back to the defaults for blanks and clamps the rest", () => {
     expect(pointsFromFields({ "1": "20", "2": "", "3": "-5", "4": "abc" })).toEqual({ "1": 20, "2": 6, "3": 0, "4": 0 });
+  });
+});
+
+describe("editing a game on a phone", () => {
+  it("moves the start and the end together, and leaves no end as none", () => {
+    const start = new Date(2026, 11, 3, 22, 0).toISOString();
+    const end = new Date(2026, 11, 4, 1, 0).toISOString();
+    const moved = movedTimes(start, end, 120);
+    expect(new Date(moved.startsAt).getHours()).toBe(0);
+    expect(new Date(moved.endsAt as string).getTime() - new Date(moved.startsAt).getTime()).toBe(3 * 3_600_000);
+    expect(movedTimes(start, null, -60).endsAt).toBeNull();
+    expect(movedTimes(start, end, 0).startsAt).toBe(start);
+  });
+
+  it("says how long before the start the time locks", () => {
+    expect(editLockLabel(0)).toBe("Until the game starts");
+    expect(editLockLabel(30)).toBe("30 minutes before the start");
+    expect(editLockLabel(60)).toBe("1 hour before the start");
+    expect(editLockLabel(120)).toBe("2 hours before the start");
+    expect(editLockLabel(1440)).toBe("1 day before the start");
+  });
+
+  it("explains what is open, and what has locked", () => {
+    expect(editLockNote({ lockMinutes: 0, structureLocksAt: null, structureLocked: false })).toMatch(/until the game starts/i);
+    expect(editLockNote({ lockMinutes: 60, structureLocksAt: new Date(2026, 11, 3, 21, 0).toISOString(), structureLocked: false })).toMatch(/can be changed until/);
+    expect(editLockNote({ lockMinutes: 60, structureLocksAt: null, structureLocked: true })).toMatch(/locked/);
   });
 });

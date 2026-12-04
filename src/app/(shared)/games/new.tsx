@@ -9,9 +9,12 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { Screen } from "@/components/Screen";
+import { EntryFields } from "@/components/EntryFields";
+import { BannerFields } from "@/components/BannerFields";
+import { bannerDraftProblem, bannerFromDraft, draftFromBanner, emptyBannerDraft, type BannerDraft } from "@/domain/banner";
+import { FormSteps, type FormStep } from "@/components/FormSteps";
+import { configFromDraft, draftFromConfig, emptyEntryDraft, entryDraftProblem, type EntryDraft } from "@/domain/payment";
 import { Card } from "@/components/Card";
-import { Button } from "@/components/Button";
 import { appAlert } from "@/components/Dialog";
 import {
   createGame,
@@ -78,6 +81,8 @@ export default function NewGameScreen() {
   const [gameType, setGameType] = useState<"tournament" | "trivia">("tournament");
   const [speedBonus, setSpeedBonus] = useState(true);
   const trivia = gameType === "trivia";
+  const [entry, setEntry] = useState<EntryDraft>(emptyEntryDraft());
+  const [banner, setBanner] = useState<BannerDraft>(emptyBannerDraft());
   const [templates, setTemplates] = useState<GameTemplate[]>([]);
   const [seasons, setSeasons] = useState<GameSeason[]>([]);
   const [seasonId, setSeasonId] = useState<string | null>(null);
@@ -90,6 +95,8 @@ export default function NewGameScreen() {
     if (!t) return;
     setGameType(t.gameType === "trivia" ? "trivia" : "tournament");
     setSpeedBonus(t.config.speedBonus !== false);
+    setEntry(draftFromConfig(t.config));
+    setBanner(draftFromBanner(t.config.banner));
     if (t.config.format) setFormat(t.config.format);
     setLength(fromMatchConfig(t.config.match));
     setQual(fromQualification(t.config.qualification));
@@ -164,12 +171,6 @@ export default function NewGameScreen() {
   const taking = (tables ?? []).filter(
     (t) => picked.includes(t.id) && t.heldBy,
   );
-  const ready =
-    (name.trim() || template?.defaults.namePattern) &&
-    siteId &&
-    (trivia || picked.length > 0) &&
-    (taking.length === 0 || take);
-
   const submit = async () => {
     if (!token) return;
     setSaving(true);
@@ -181,8 +182,11 @@ export default function NewGameScreen() {
         ...(trivia ? {} : { format }),
         seasonId,
         config: trivia
-          ? { speedBonus }
+          ? { speedBonus, ...configFromDraft(entry), banner: bannerFromDraft(banner) }
           : {
+              // null clears a fee or requirement a template carried.
+              ...configFromDraft(entry),
+              banner: bannerFromDraft(banner),
               ...lengthConfig(length, format === "round_robin"),
               // null removes a rule the template carried; nothing is sent when there never was one.
               ...(qual
@@ -220,17 +224,17 @@ export default function NewGameScreen() {
     </Pressable>
   );
 
-  return (
-    <Screen
-      title="New game"
-      backTo="/games"
-      footer={
-        <Button disabled={!ready || saving} loading={saving} onPress={submit}>
-          Create
-        </Button>
-      }
-    >
-      <View style={styles.stack}>
+  const steps: FormStep[] = [
+    {
+      key: "what",
+      title: "The game",
+      blurb: "What kind of game, what to call it and where.",
+      blocked:
+        (name.trim() || template?.defaults.namePattern) && siteId
+          ? null
+          : "Give it a name and choose a site",
+      content: (
+        <>
         <View style={styles.field}>
           <Text style={styles.label}>Kind of game</Text>
           <View style={styles.chips}>
@@ -283,19 +287,15 @@ export default function NewGameScreen() {
         </View>
         )}
 
-        {trivia && (
-          <View style={styles.row}>
-            <Text style={[styles.body, styles.grow]}>Faster right answers score more</Text>
-            <Switch value={speedBonus} onValueChange={setSpeedBonus} />
+        {sites.length > 1 && (
+          <View style={styles.field}>
+            <Text style={styles.label}>Site</Text>
+            <View style={styles.chips}>
+              {sites.map((s) =>
+                chip(s.name, s.id === siteId, () => setSiteId(s.id)),
+              )}
+            </View>
           </View>
-        )}
-
-        {!trivia && (
-          <MatchLength
-            value={length}
-            onChange={setLength}
-            knockout={format === "single_elim"}
-          />
         )}
 
         {seasons.length > 0 && (
@@ -312,19 +312,51 @@ export default function NewGameScreen() {
           </View>
         )}
 
-        {!trivia && <QualificationFields value={qual} onChange={setQual} />}
-
-        {sites.length > 1 && (
-          <View style={styles.field}>
-            <Text style={styles.label}>Site</Text>
-            <View style={styles.chips}>
-              {sites.map((s) =>
-                chip(s.name, s.id === siteId, () => setSiteId(s.id)),
-              )}
-            </View>
+        </>
+      ),
+    },
+    {
+      key: "rules",
+      title: trivia ? "Scoring" : "Rules",
+      blurb: trivia ? "How answers are scored." : "How matches are played and who can enter.",
+      blocked: null,
+      content: (
+        <>
+        {trivia && (
+          <View style={styles.row}>
+            <Text style={[styles.body, styles.grow]}>Faster right answers score more</Text>
+            <Switch value={speedBonus} onValueChange={setSpeedBonus} />
           </View>
         )}
 
+        {!trivia && (
+          <MatchLength
+            value={length}
+            onChange={setLength}
+            knockout={format === "single_elim"}
+          />
+        )}
+
+        {!trivia && <QualificationFields value={qual} onChange={setQual} />}
+
+        </>
+      ),
+    },
+    ...(trivia
+      ? []
+      : [
+          {
+            key: "tables",
+            title: "Pool tables",
+            blurb: "Players register from the QR code on each chosen table.",
+            blocked:
+              picked.length === 0
+                ? "Choose at least one table"
+                : taking.length > 0 && !take
+                  ? "Confirm moving the tables"
+                  : null,
+            content: (
+              <>
         {!trivia && (
         <View style={styles.field}>
           <Text style={styles.label}>Pool tables</Text>
@@ -390,6 +422,31 @@ export default function NewGameScreen() {
 
         )}
 
+              </>
+            ),
+          },
+        ]),
+    {
+      key: "entry",
+      title: "Entry and registration",
+      blurb: "An optional entry fee, and what players must give to enter.",
+      blocked: entryDraftProblem(entry),
+      content: <EntryFields value={entry} onChange={setEntry} />,
+    },
+    {
+      key: "banner",
+      title: "Banner",
+      blurb: "The look of this game's page. Optional.",
+      blocked: bannerDraftProblem(banner),
+      content: <BannerFields value={banner} onChange={setBanner} scope="game" preview={name} />,
+    },
+    {
+      key: "when",
+      title: "When and who",
+      blurb: "Start time, size and whether registration opens now.",
+      blocked: null,
+      content: (
+        <>
         <View style={styles.field}>
           <Text style={styles.label}>Starts</Text>
           <View style={styles.chips}>
@@ -416,8 +473,20 @@ export default function NewGameScreen() {
           <Text style={[styles.body, styles.grow]}>Open registration now</Text>
           <Switch value={open} onValueChange={setOpen} />
         </View>
-      </View>
-    </Screen>
+        </>
+      ),
+    },
+  ];
+
+  return (
+    <FormSteps
+      title="New game"
+      backTo="/games"
+      steps={steps}
+      submitLabel="Create game"
+      saving={saving}
+      onSubmit={submit}
+    />
   );
 }
 

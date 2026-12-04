@@ -59,6 +59,42 @@ export const START_CHOICES: { label: string; hours: number }[] = [
   { label: "Tomorrow", hours: 24 },
 ];
 
+/** How a phone moves a game's start: by an amount, since it has no date picker. */
+export const MOVE_CHOICES: { label: string; minutes: number }[] = [
+  { label: "Keep", minutes: 0 },
+  { label: "1 hour earlier", minutes: -60 },
+  { label: "1 hour later", minutes: 60 },
+  { label: "2 hours later", minutes: 120 },
+  { label: "A day later", minutes: 1440 },
+];
+
+/** A game's start and end moved by some minutes. The end keeps its distance from the start; no end stays none. */
+export function movedTimes(startsAt: string, endsAt: string | null, minutes: number): { startsAt: string; endsAt: string | null } {
+  const shift = (iso: string) => new Date(new Date(iso).getTime() + minutes * 60_000).toISOString();
+  return { startsAt: shift(startsAt), endsAt: endsAt ? shift(endsAt) : null };
+}
+
+/** How long before the start a game's time and match format lock, in words. */
+export function editLockLabel(minutes: number): string {
+  if (minutes <= 0) return "Until the game starts";
+  if (minutes < 60) return `${minutes} minutes before the start`;
+  if (minutes === 60) return "1 hour before the start";
+  if (minutes < 1440) return `${minutes / 60} hours before the start`;
+  return minutes === 1440 ? "1 day before the start" : `${Math.round(minutes / 1440)} days before the start`;
+}
+
+/** The note on a game's edit form: when the time and format lock, or that they already have. */
+export function editLockNote(edit: { lockMinutes: number; structureLocksAt: string | null; structureLocked: boolean }): string {
+  if (edit.structureLocked) {
+    return "The time and match format are locked this close to the start. You can still change the name, the player limit and the season.";
+  }
+  if (edit.structureLocksAt) {
+    const at = new Date(edit.structureLocksAt).toLocaleString("en-ZA", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+    return `The time and match format can be changed until ${at}. The name, player limit and season can be changed until the game starts.`;
+  }
+  return "Everything can be changed until the game starts.";
+}
+
 export function startsLabel(iso: string): string {
   return new Date(iso).toLocaleString("en-ZA", {
     weekday: "short",

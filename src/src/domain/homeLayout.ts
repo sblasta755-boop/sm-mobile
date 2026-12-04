@@ -89,6 +89,10 @@ export const PHONE_CARDS: CardDef[] = [
   { id: "compliance_reviews", label: "Compliance reviews", hint: "Days waiting for sign-off", defaultVisible: false },
   { id: "noticeboard", label: "Noticeboard", hint: "Notices you have not read", defaultVisible: false },
   { id: "device_battery", label: "Phone batteries", hint: "Low or not reporting", defaultVisible: false },
+  // Table service: only drawn when the organisation uses it.
+  { id: "tables_now", label: "Tables now", hint: "Open tables and which need someone", defaultVisible: false },
+  { id: "table_requests", label: "Guest requests", hint: "Bills and calls still waiting", defaultVisible: false },
+  { id: "table_ratings", label: "Guest ratings", hint: "How guests rated the service this week", defaultVisible: false },
 ];
 
 export const cardLabel = (id: string) => PHONE_CARDS.find((c) => c.id === id)?.label ?? id;
@@ -182,6 +186,9 @@ export const CUSTOM_CARDS: CustomCardDef[] = [
   { id: "compliance_reviews", label: "Compliance reviews", hint: "Days waiting for sign-off", views: [{ id: "summary", label: "Summary" }, { id: "number", label: "Number" }], periods: false, defaultSize: "s", defaultVisible: false },
   { id: "noticeboard", label: "Noticeboard", hint: "Notices you have not read", views: [{ id: "number", label: "Number" }], periods: false, defaultSize: "s", defaultVisible: false },
   { id: "device_battery", label: "Phone batteries", hint: "Low or not reporting", views: [{ id: "list", label: "List" }, { id: "number", label: "Number" }], periods: false, defaultSize: "s", defaultVisible: false },
+  { id: "tables_now", label: "Tables now", hint: "Open tables and which need someone", views: [{ id: "summary", label: "Summary" }, { id: "list", label: "List" }, { id: "number", label: "Number" }], periods: false, defaultSize: "s", defaultVisible: false },
+  { id: "table_requests", label: "Guest requests", hint: "Bills and calls still waiting", views: [{ id: "list", label: "List" }, { id: "number", label: "Number" }], periods: false, defaultSize: "s", defaultVisible: false },
+  { id: "table_ratings", label: "Guest ratings", hint: "How guests rated the service this week", views: [{ id: "number", label: "Number" }], periods: false, defaultSize: "s", defaultVisible: false },
 ];
 
 export const customDef = (id: string) => CUSTOM_CARDS.find((c) => c.id === id);

@@ -6,6 +6,7 @@ import { Screen } from "@/components/Screen";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import { TriviaHost } from "@/components/TriviaHost";
+import { METHOD_LABEL, PAYMENT_STATUS_LABEL, formatMoney } from "@/domain/payment";
 import { StatusBadge } from "@/components/StatusBadge";
 import { appAlert } from "@/components/Dialog";
 import {
@@ -19,6 +20,7 @@ import {
   listGameSeasons,
   previewGameQualifiers,
   removeGameEntrant,
+  setEntryPayment,
   setGameRegistration,
   setGameWinner,
   startGame,
@@ -278,6 +280,17 @@ export default function GameDetailScreen() {
               : view.tables.map((t) => t.name).join(", ") || "No tables"}
           </Text>
         </Card>
+
+        {canRun && view.edit?.canEdit && (
+          <Button
+            variant="outline"
+            onPress={() =>
+              router.push({ pathname: "/games/edit", params: { id: view.id } } as never)
+            }
+          >
+            Edit game
+          </Button>
+        )}
 
         {canRun && beforeStart && (
           <Button
@@ -602,6 +615,50 @@ export default function GameDetailScreen() {
           </View>
         )}
 
+        {view.paymentSummary && (
+          <Card>
+            <Text style={styles.title}>
+              Entry fee {formatMoney(view.paymentSummary.feeMinor, view.paymentSummary.currency)} each
+            </Text>
+            <Text style={styles.muted}>
+              {formatMoney(view.paymentSummary.collectedMinor, view.paymentSummary.currency)} collected ·{" "}
+              {view.paymentSummary.paid} paid · {view.paymentSummary.pending} due · {view.paymentSummary.waived} waived
+            </Text>
+          </Card>
+        )}
+
+        {view.paymentSummary && view.refunds && view.refunds.length > 0 && (
+          <View style={styles.stack}>
+            <Text style={styles.heading}>Refunds</Text>
+            <Text style={styles.muted}>
+              Give the money back yourself (this system does not move money), then mark it refunded here.
+            </Text>
+            {view.refunds.map((r) => (
+              <Card key={r.playerId}>
+                <View style={styles.row}>
+                  <View style={styles.grow}>
+                    <Text style={styles.title}>{r.name}</Text>
+                    <Text style={styles.muted}>
+                      {r.status === "refunded"
+                        ? `Refunded ${formatMoney(r.refundedMinor ?? 0, view.paymentSummary!.currency)}`
+                        : `Owed ${formatMoney(r.paidMinor ?? 0, view.paymentSummary!.currency)}`}
+                      {r.method ? ` · paid by ${METHOD_LABEL[r.method]}` : ""}
+                    </Text>
+                  </View>
+                  {canRun && r.status === "refund_due" && (
+                    <Button
+                      disabled={busy}
+                      onPress={() => void act(() => setEntryPayment(token, view.id, r.playerId, { status: "refunded" }))}
+                    >
+                      Mark refunded
+                    </Button>
+                  )}
+                </View>
+              </Card>
+            ))}
+          </View>
+        )}
+
         <View style={styles.stack}>
           <Text style={styles.heading}>
             Players ({view.entrantCount}
@@ -663,6 +720,46 @@ export default function GameDetailScreen() {
                     </Pressable>
                   )}
                 </View>
+                {p.payment && p.payment.status !== "none" && (
+                  <View style={styles.row}>
+                    <Text style={[styles.muted, styles.grow]}>
+                      {PAYMENT_STATUS_LABEL[p.payment.status]}
+                      {p.payment.method ? ` · ${METHOD_LABEL[p.payment.method]}` : ""}
+                    </Text>
+                    {canRun && p.payment.status === "pending" && (
+                      <>
+                        <Button
+                          disabled={busy}
+                          onPress={() =>
+                            void act(() => setEntryPayment(token, view.id, p.id, { status: "paid" }))
+                          }
+                        >
+                          Mark paid
+                        </Button>
+                        <Button
+                          variant="outline"
+                          disabled={busy}
+                          onPress={() =>
+                            void act(() => setEntryPayment(token, view.id, p.id, { status: "waived" }))
+                          }
+                        >
+                          Waive
+                        </Button>
+                      </>
+                    )}
+                    {canRun && p.payment.status !== "pending" && (
+                      <Button
+                        variant="ghost"
+                        disabled={busy}
+                        onPress={() =>
+                          void act(() => setEntryPayment(token, view.id, p.id, { status: "pending" }))
+                        }
+                      >
+                        Undo
+                      </Button>
+                    )}
+                  </View>
+                )}
               </Card>
             ))
           )}

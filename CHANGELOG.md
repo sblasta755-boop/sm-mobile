@@ -3,6 +3,83 @@
 Own versioning (not the store version in `app.json`): `MAJOR.MINOR.PATCH`. MAJOR = breaking change, MINOR = new feature, PATCH = fix or internal change.
 Newest first. One entry per piece of work.
 
+## 1.20.0 - 2026-12-04
+No native module change, so this goes out as an update.
+### Added
+- Manager home: Tables now, Guest requests and Guest ratings cards, in Classic and Custom home (same views as the web console). Add them from Customise home; they show only when the organisation uses table service, and tapping one opens Tables.
+
+## 1.19.1 - 2026-12-04
+### Fixed
+- Notifications, Mark all read: it now clears every unread notification the server holds for the person, not only the newest ones the app had loaded.
+
+## 1.19.0 - 2026-12-04
+No native module change, so this goes out as an update.
+### Added
+- Games, Edit game: the same "Tell the registered players" switch, and the confirmation of how many were emailed.
+
+## 1.18.0 - 2026-12-04
+No native module change, so this goes out as an update.
+### Added
+- Games: Edit game on a game that has not started. Change the name, player limit, season and, for a tournament, the format and match length; move the start earlier or later (the expected end moves with it). The start and format lock a set time before the start, with a note saying so.
+- Games, Rules tab: the same "Editing a game" setting for how long before the start the time and format lock.
+
+## 1.17.0 - 2026-12-04
+Sign-in analytics for platform operators. No native module change, so this goes out as an update.
+### Added
+- Platform dashboard: Sign-ins screen with the same sections as the web console (Overview, Security, Devices, Places, Sessions, Events, Settings), the 7 days to 1 year range, an organisation picker with search, a searchable event log and CSV export through the share sheet, and the retention setting.
+
+## 1.16.0 - 2026-12-04
+Export and import an organisation. Adds the native module `expo-document-picker`, so this needs a new build, not an update.
+### Added
+- Platform organisation screen: Export organisation (shares the .zip). Organisations list: Import organisation (pick a .zip). Imported organisations arrive suspended.
+
+## 1.15.0 - 2026-12-04
+Delete an organisation, operator side. No migration.
+### Added
+- Platform organisation screen: a Delete organisation button with a type-the-name confirmation and an optional reason.
+
+## 1.14.1 - 2026-12-03
+Fix. No migration.
+### Fixed
+- The "too far" distance map showed only its footer on Android; the map frame now has a fixed height so it draws.
+
+## 1.14.0 - 2026-12-03
+House-rule pictures and templates, staff side. No migration.
+### Added
+- 26 pictures to choose from and the same 29 rule templates in three packs, with search; add all or ticked ones.
+
+
+## 1.13.0 - 2026-12-03
+House rules, staff side. No migration.
+### Added
+- Games > House rules: add, edit, reorder, hide and delete the venue's rules. Signs are designed and printed from the web app, like QR codes.
+
+
+## 1.12.0 - 2026-12-03
+Game banners, staff side. No migration.
+### Added
+- A Banner step when creating a game or template (organisation default, theme, one colour, or an uploaded picture with a darkening level), and a Banner tab in Games to set the organisation default, with a live preview.
+
+
+## 1.11.0 - 2026-12-03
+Entry fee refunds, staff side. No migration.
+### Added
+- Game screen: a Refunds list with Mark refunded for players owed money back, and refunded players; refund labels on the payment status.
+
+
+## 1.10.0 - 2026-12-03
+Entry fees and configurable registration, staff side.
+### Added
+- New game and template editor: an "Entry and registration" step (entry fee, ways to pay, recommended way, how-to-pay text, pay link, everyone must have paid to start; name and surname; cellphone off, asked or required).
+- Game screen: an entry-fee summary and, per player, how they said they would pay with Mark paid, Waive and Undo. Players enter and pay in the web app.
+
+## 1.9.0 - 2026-12-03
+Project rule: long forms are multi-step, matching the web app.
+### Added
+- `FormSteps`: a long form as a few short steps on one screen, with a progress bar, Back and Next, and the real action on the last step.
+### Changed
+- The long Games screens are now multi-step: New game (The game, Rules or Scoring, Pool tables, When and who), template editor (Basics, Match rules and limits, Announcement), New announcement, New recurring game and question set (Details, Questions).
+
 ## 1.7.0 - 2026-12-03
 Final polish of the Games module (phase 7 of `docs/plans/games-module-plan.md`).
 ### Changed

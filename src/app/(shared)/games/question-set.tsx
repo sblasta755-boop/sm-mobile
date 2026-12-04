@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { router, useLocalSearchParams } from "expo-router";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { Screen } from "@/components/Screen";
+import { FormSteps, type FormStep } from "@/components/FormSteps";
 import { Button } from "@/components/Button";
 import { appAlert } from "@/components/Dialog";
 import { QuestionEditor } from "@/components/QuestionEditor";
@@ -75,17 +75,14 @@ export default function QuestionSetScreen() {
     }
   };
 
-  return (
-    <Screen
-      title={existing ? "Edit question set" : "New question set"}
-      backTo="/games"
-      footer={
-        <Button disabled={saving || !name.trim() || questions.length === 0} loading={saving} onPress={save}>
-          Save set
-        </Button>
-      }
-    >
-      <View style={styles.stack}>
+  const steps: FormStep[] = [
+    {
+      key: "details",
+      title: "Details",
+      blurb: "Name the set and say where it can be used.",
+      blocked: name.trim() ? null : "Give the set a name",
+      content: (
+        <>
         <View style={styles.field}>
           <Text style={styles.label}>Name</Text>
           <TextInput value={name} onChangeText={setName} maxLength={120} style={styles.input} accessibilityLabel="Name" />
@@ -112,6 +109,16 @@ export default function QuestionSetScreen() {
             </View>
           </View>
         )}
+        </>
+      ),
+    },
+    {
+      key: "questions",
+      title: "Questions",
+      blurb: "Write, paste or import the questions.",
+      blocked: questions.length === 0 ? "Add at least one question" : null,
+      content: (
+        <>
         <QuestionEditor value={questions} onChange={setQuestions} />
         <Button variant="outline" onPress={() => setShowCsv((v) => !v)}>
           Paste CSV
@@ -135,8 +142,20 @@ export default function QuestionSetScreen() {
             </Button>
           </View>
         )}
-      </View>
-    </Screen>
+        </>
+      ),
+    },
+  ];
+
+  return (
+    <FormSteps
+      title={existing ? "Edit question set" : "New question set"}
+      backTo="/games"
+      steps={steps}
+      submitLabel="Save set"
+      saving={saving}
+      onSubmit={save}
+    />
   );
 }
 
