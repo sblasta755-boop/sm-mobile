@@ -3,6 +3,27 @@
 Own versioning (not the store version in `app.json`): `MAJOR.MINOR.PATCH`. MAJOR = breaking change, MINOR = new feature, PATCH = fix or internal change.
 Newest first. One entry per piece of work.
 
+## 1.21.2 - 2026-12-05
+No native module change, so this goes out as an update.
+### Fixed
+- Sync banner: identical rejected changes share one row with a count and one "Dismiss all"; a clock event refused as too old no longer offers Retry; the message now says "This work was not recorded." like the web app.
+- A discarded change cannot come back from a late update.
+
+## 1.21.1 - 2026-12-05
+No native module change, so this goes out as an update.
+### Fixed
+- Closing a table from the manager home: supervisors, site managers, operations managers and admins were sent back to their home when they opened a table, because the table screen sat inside the field app. It now also opens from a shared route (`/table-session/:id`), with Back returning to where they came from.
+
+
+## 1.21.0 - 2026-12-04
+No native module change, so this goes out as an update.
+### Added
+- Manager home, Tables now: a Close button on every open table (Close asks how it ended: paid with the payment method, walked out, moved, duplicate or other). The list view now shows every open table, not only the ones that need someone, and the summary view lists them under the counts.
+- Tables now and Guest requests rows open that table's own screen instead of My Tables, which is empty for a manager. A manager can end the table from there too.
+### Changed
+- The End table sheet is one shared component, used by the table screen and the home card.
+
+
 ## 1.20.0 - 2026-12-04
 No native module change, so this goes out as an update.
 ### Added

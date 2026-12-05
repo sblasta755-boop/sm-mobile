@@ -23,6 +23,8 @@ export interface HomeSummaryApi {
   status: (block: BlockName) => BlockStatus;
   /** The answer is old (offline, or the last refresh failed): show a muted "updated ... ago". */
   stale: boolean;
+  /** Ask the server again now, e.g. after a table was closed from a card. */
+  refresh: () => Promise<void>;
 }
 
 /**
@@ -85,5 +87,5 @@ export function useHomeSummary(visibleIds: string[]): HomeSummaryApi {
     }, [refresh]),
   );
 
-  return { state, status: (block) => blockStatus(state, block), stale: isStale(state, Date.now()) };
+  return { state, status: (block) => blockStatus(state, block), stale: isStale(state, Date.now()), refresh };
 }

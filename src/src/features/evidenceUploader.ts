@@ -364,10 +364,14 @@ async function drainOnce(): Promise<void> {
               ctx.onStale();
               return true;
             }
+            // A clock event refused as too old keeps its old timestamp, so sending it again is refused again.
+            const tooOld =
+              m.kind === "attendance.clock" && (error as { status?: number }).status === 409;
             await updateMutation(m.id, {
               status: "rejected",
               attempts: m.attempts + 1,
               error: message,
+              ...(tooOld ? { retryable: false } : {}),
             });
             ctx.onStale();
             return true;

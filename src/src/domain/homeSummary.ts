@@ -60,8 +60,10 @@ export interface TablesBlock {
   requestsWaiting: number;
   billsWaiting: number;
   oldestWaitMinutes: number | null;
-  waiting: { table: string; kind: string; minutes: number }[];
-  worst: { table: string; level: "at_risk" | "watch"; reason: string; waiter: string | null }[];
+  waiting: { sessionId: string; table: string; kind: string; minutes: number }[];
+  worst: { sessionId: string; table: string; level: "at_risk" | "watch"; reason: string; waiter: string | null }[];
+  /** Every open table, worst first, so a manager can close one that is not flagged. */
+  openTables: { sessionId: string; table: string; level: "at_risk" | "watch" | "ok"; waiter: string | null }[];
   ratings: { average: number | null; count: number; days: number };
 }
 

@@ -5,6 +5,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "@/components/Screen";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
+import { EndTableSheet } from "@/components/EndTableSheet";
 import { StatusBadge } from "@/components/StatusBadge";
 import { WaiterOrders } from "@/components/WaiterOrders";
 import { REQUEST_INFO, TableUnavailable, sortRequests } from "@/components/TableUnavailable";
@@ -14,15 +15,15 @@ import {
   attendTableSession,
   presentTableSessionBill,
   claimTableSession,
-  confirmTableSessionBillPaid,
   confirmTableSessionClean,
-  endTableSession,
   resolveTable,
   snoozeTableSessionBill,
 } from "@/api/client";
 import { elapsedLabel, startedLabel } from "@/features/tableRisk";
 import type { TableResolve, TableSession, WaiterSessionEndReason } from "@/types/smartclean";
 import { colors, radius, shadows, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
+
+const MANAGEMENT_ROLES: string[] = ["org_admin", "operations_manager", "site_manager", "supervisor"];
 
 const END_REASONS: { value: WaiterSessionEndReason; label: string; autoTask: boolean }[] = [
   { value: "paid", label: "Paid", autoTask: true },
@@ -56,6 +57,9 @@ export default function TableSessionDetailScreen() {
   }>();
   const { state, currentUser } = useSmartClean();
   const isTakeoverFlow = params.sessionId === "takeover";
+  // A manager comes here from a home card, not from My Tables, so "back" is wherever they were.
+  const isManagement = !!currentUser && MANAGEMENT_ROLES.includes(currentUser.role);
+  const backTo = isManagement ? undefined : "/tables";
 
   const [session, setSession] = useState<TableSession | null>(null);
   // Set when the link points at a table with no session of yours (unclaimed, with someone else, or gone).
@@ -66,10 +70,6 @@ export default function TableSessionDetailScreen() {
   const [confirmingClean, setConfirmingClean] = useState(false);
 
   const [endOpen, setEndOpen] = useState(false);
-  const [endReason, setEndReason] = useState<WaiterSessionEndReason>("paid");
-  const [endNote, setEndNote] = useState("");
-  const [payMethod, setPayMethod] = useState<"cash" | "card" | "eft" | "other">("cash");
-  const [ending, setEnding] = useState(false);
 
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [snoozeNote, setSnoozeNote] = useState("");
@@ -140,25 +140,6 @@ export default function TableSessionDetailScreen() {
     [state.accessToken, session],
   );
 
-  const doEnd = useCallback(async () => {
-    if (!state.accessToken || !session) return;
-    setEnding(true);
-    setError(null);
-    try {
-      const row =
-        endReason === "paid"
-          ? await confirmTableSessionBillPaid(state.accessToken, session.id, endNote || undefined, payMethod)
-          : await endTableSession(state.accessToken, session.id, { reason: endReason, note: endNote || undefined });
-      setSession(row);
-      setEndOpen(false);
-      router.replace("/tables");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to end table");
-    } finally {
-      setEnding(false);
-    }
-  }, [state.accessToken, session, endReason, endNote, payMethod]);
-
   const doSnooze = useCallback(async () => {
     if (!state.accessToken || !session || !snoozeNote.trim()) return;
     setSnoozing(true);
@@ -218,7 +199,7 @@ export default function TableSessionDetailScreen() {
 
   if (isTakeoverFlow) {
     return (
-      <Screen title="Table occupied" backTo="/tables">
+      <Screen title="Table occupied" backTo={backTo}>
         <Card style={styles.section}>
           <Text style={styles.title}>Currently served by {params.servedByName || "another waiter"}</Text>
           <Text style={styles.hint}>{params.staleSignal}</Text>
@@ -259,7 +240,7 @@ export default function TableSessionDetailScreen() {
   if (!loading && !session && unavailable) {
     const canClaim = currentUser?.role === "waiter" || currentUser?.role === "cleaner";
     return (
-      <Screen title={unavailable.locationName ?? "Table"} backTo="/tables">
+      <Screen title={unavailable.locationName ?? "Table"} backTo={backTo}>
         <TableUnavailable info={unavailable} canClaim={canClaim} />
       </Screen>
     );
@@ -267,7 +248,7 @@ export default function TableSessionDetailScreen() {
 
   if (loading || !session) {
     return (
-      <Screen title="Table" backTo="/tables">
+      <Screen title="Table" backTo={backTo}>
         <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.xl }} />
       </Screen>
     );
@@ -282,7 +263,7 @@ export default function TableSessionDetailScreen() {
   const heroColor = showRisk ? riskColor : billRequested ? colors.warning : colors.success;
 
   return (
-    <Screen title={session.locationName ?? "Table"} backTo="/tables">
+    <Screen title={session.locationName ?? "Table"} backTo={backTo}>
       <FadeIn index={0}>
         <View style={styles.hero}>
           <View style={[styles.heroTile, { backgroundColor: `${heroColor}1F` }]}>
@@ -366,10 +347,7 @@ export default function TableSessionDetailScreen() {
             <View style={styles.billActions}>
               <Button
                 style={{ flex: 1 }}
-                onPress={() => {
-                  setEndReason("paid");
-                  setEndOpen(true);
-                }}
+                onPress={() => setEndOpen(true)}
               >
                 Confirm paid
               </Button>
@@ -502,59 +480,19 @@ export default function TableSessionDetailScreen() {
       </Modal>
 
       {/* Manual end - reason required. */}
-      <Modal visible={endOpen} transparent animationType="slide" onRequestClose={() => setEndOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <Card style={styles.modalCard}>
-            <Text style={styles.title}>End table session</Text>
-            <View style={styles.reasonList}>
-              {END_REASONS.map((r) => (
-                <Pressable
-                  key={r.value}
-                  style={[styles.reasonChip, endReason === r.value && styles.reasonChipActive]}
-                  onPress={() => setEndReason(r.value)}
-                >
-                  <Text style={[styles.reasonChipText, endReason === r.value && styles.reasonChipTextActive]}>
-                    {r.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <Text style={styles.hint}>
-              {END_REASONS.find((r) => r.value === endReason)?.autoTask
-                ? "A cleaning task will be created automatically."
-                : "No cleaning task will be created for this reason."}
-            </Text>
-            {endReason === "paid" && (
-              <View>
-                <Text style={styles.hint}>How did they pay? It is printed on the guest's receipt.</Text>
-                <View style={styles.reasonList}>
-                  {(["cash", "card", "eft", "other"] as const).map((method) => (
-                    <Pressable key={method} style={[styles.reasonChip, payMethod === method && styles.reasonChipActive]} onPress={() => setPayMethod(method)}>
-                      <Text style={[styles.reasonChipText, payMethod === method && styles.reasonChipTextActive]}>
-                        {method === "eft" ? "EFT" : method.charAt(0).toUpperCase() + method.slice(1)}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            )}
-            <TextInput
-              style={styles.noteInput}
-              placeholder="Optional note"
-              placeholderTextColor={colors.mutedForeground}
-              value={endNote}
-              onChangeText={setEndNote}
-              multiline
-            />
-            <Button loading={ending} onPress={doEnd}>
-              End session
-            </Button>
-            <Button variant="outline" style={styles.cancelButton} onPress={() => setEndOpen(false)}>
-              Cancel
-            </Button>
-          </Card>
-        </View>
-      </Modal>
+      <EndTableSheet
+        accessToken={state.accessToken}
+        sessionId={session.id}
+        visible={endOpen}
+        onClose={() => setEndOpen(false)}
+        onEnded={(row) => {
+          setSession(row);
+          setEndOpen(false);
+          // A manager closing a table arrived from the home card, not from My Tables.
+          if (isManagement && router.canGoBack()) router.back();
+          else router.replace("/tables");
+        }}
+      />
 
       {/* Snooze bill reminder. */}
       <Modal visible={snoozeOpen} transparent animationType="slide" onRequestClose={() => setSnoozeOpen(false)}>

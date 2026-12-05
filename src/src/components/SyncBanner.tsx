@@ -27,6 +27,14 @@ export function SyncBanner() {
   const refusedChanges = outbox.filter((m) => mine(m.userId) && m.status === "rejected");
   const refusedPhotos = photos.filter((p) => mine(p.userId) && p.status === "rejected");
   const offline = state.connectivity === "offline";
+  // Identical refusals (same kind and reason) share one row, so one Dismiss clears them all.
+  const groups: { key: string; items: typeof refusedChanges }[] = [];
+  for (const m of refusedChanges) {
+    const key = `${m.kind}|${m.error ?? ""}`;
+    const g = groups.find((x) => x.key === key);
+    if (g) g.items.push(m);
+    else groups.push({ key, items: [m] });
+  }
 
   if (waiting === 0 && refusedChanges.length === 0 && refusedPhotos.length === 0 && !offline) return null;
 
@@ -67,34 +75,44 @@ export function SyncBanner() {
           </Text>
         </Pressable>
       )}
-      {refusedChanges.map((m) => (
-        <View key={m.id} style={[styles.bar, styles.barRefused]}>
+      {groups.map((g) => (
+        <View key={g.key} style={[styles.bar, styles.barRefused]}>
           <Ionicons name="alert-circle" size={16} color={colors.destructive} />
           <Text style={styles.text}>
-            Not accepted ({KIND_LABEL[m.kind] ?? m.kind}): {m.error ?? "the server refused it"}
+            {g.items.length > 1 ? `${g.items.length} changes not accepted` : "Not accepted"} (
+            {KIND_LABEL[g.items[0].kind] ?? g.items[0].kind}):{" "}
+            {(g.items[0].error ?? "the server refused it").replace(/\.+$/, "")}. This work was not recorded.
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => {
-              void updateMutation(m.id, { status: "pending", error: undefined }).then(() => drainQueue());
-            }}
-          >
-            <Text style={styles.action}>Retry</Text>
-          </Pressable>
+          {g.items.every((m) => m.retryable !== false) && (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                void Promise.all(
+                  g.items.map((m) => updateMutation(m.id, { status: "pending", error: undefined })),
+                ).then(() => drainQueue());
+              }}
+            >
+              <Text style={styles.action}>Retry</Text>
+            </Pressable>
+          )}
           <Pressable
             accessibilityRole="button"
             onPress={() =>
               appAlert(
-                "Discard this change?",
+                g.items.length > 1 ? "Discard these changes?" : "Discard this change?",
                 "It was saved on this phone but the server did not accept it. Discarding it means the work is lost.",
                 [
                   { text: "Keep" },
-                  { text: "Discard", style: "destructive", onPress: () => void removeMutation(m.id) },
+                  {
+                    text: "Discard",
+                    style: "destructive",
+                    onPress: () => void Promise.all(g.items.map((m) => removeMutation(m.id))),
+                  },
                 ],
               )
             }
           >
-            <Text style={styles.action}>Dismiss</Text>
+            <Text style={styles.action}>{g.items.length > 1 ? "Dismiss all" : "Dismiss"}</Text>
           </Pressable>
         </View>
       ))}

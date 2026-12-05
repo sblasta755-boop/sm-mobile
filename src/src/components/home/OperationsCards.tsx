@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { CardShell, Stack } from "@/components/home/CustomCards";
 import { compareToSchedule, statusText, statusTone, summarise, type ScheduleTone } from "@/domain/onShiftSchedule";
@@ -7,6 +7,8 @@ import { agoText, requestKindLabel, waitText } from "@/domain/homeSummary";
 import { DEFAULT_LOOK, type Look } from "@/domain/homeLayout";
 import type { ManagerOverviewData } from "@/features/managerOverview";
 import type { HomeSummaryApi } from "@/features/useHomeSummary";
+import { EndTableSheet } from "@/components/EndTableSheet";
+import { useSmartClean } from "@/features/store";
 import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
 /**
@@ -45,6 +47,8 @@ const GO = {
   tables: "/tables",
 } as const;
 const go = (to: string) => () => router.push(to as never);
+// A table's own screen. A manager can open any table there, and end it.
+const goTable = (sessionId: string) => () => router.push({ pathname: "/table-session/[sessionId]", params: { sessionId } } as never);
 
 const TONE: Record<ScheduleTone, string> = { ok: "success", warn: "warning", bad: "destructive", muted: "mutedForeground" };
 
@@ -383,9 +387,33 @@ function DeviceBattery({ summary, view, look }: Props) {
 
 function TablesNow({ summary, view, look }: Props) {
   useThemeVersion();
+  const { state } = useSmartClean();
   const b = summary.state.data.tables;
   const waiting = summary.status("tables") === "loading";
   const open = b ? `${b.open}` : "";
+  // The table being closed from this card.
+  const [closing, setClosing] = useState<{ sessionId: string; table: string } | null>(null);
+
+  const TableRow = ({ t, i, sub }: { t: { sessionId: string; table: string; level: string }; i: number; sub: string }) => (
+    <View style={[styles.person, i > 0 && styles.divider]}>
+      <Pressable accessibilityRole="button" onPress={goTable(t.sessionId)} style={{ flex: 1, flexDirection: "row", gap: spacing.sm }}>
+        <View style={[styles.dot, { backgroundColor: t.level === "at_risk" ? colors.destructive : t.level === "watch" ? colors.warning : colors.success }]} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.name} numberOfLines={1}>{t.table}</Text>
+          <Text style={styles.sub} numberOfLines={1}>{sub}</Text>
+        </View>
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Close ${t.table}`}
+        onPress={() => setClosing({ sessionId: t.sessionId, table: t.table })}
+        style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.7 }]}
+      >
+        <Text style={styles.closeText}>Close</Text>
+      </Pressable>
+    </View>
+  );
+
   return (
     <CardShell look={look} title="Tables now" right={<Updated summary={summary} />}>
       {!b ? (
@@ -395,28 +423,38 @@ function TablesNow({ summary, view, look }: Props) {
           <Text style={styles.big}>{open}<Text style={styles.unit}>  {b.open === 1 ? "table open" : "tables open"}</Text></Text>
         </Pressable>
       ) : view === "list" ? (
-        b.worst.length === 0 ? (
-          <Text style={styles.sub}>{b.open === 0 ? "No tables are open." : "No table needs anyone right now."}</Text>
+        b.openTables.length === 0 ? (
+          <Text style={styles.sub}>No tables are open.</Text>
         ) : (
           <View>
-            {b.worst.map((t, i) => (
-              <Pressable key={`${t.table}-${i}`} accessibilityRole="button" onPress={go(GO.tables)} style={[styles.person, i > 0 && styles.divider]}>
-                <View style={[styles.dot, { backgroundColor: t.level === "at_risk" ? colors.destructive : colors.warning }]} />
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.name} numberOfLines={1}>{t.table}</Text>
-                  <Text style={styles.sub} numberOfLines={1}>{t.reason}{t.waiter ? ` · ${t.waiter}` : ""}</Text>
-                </View>
-              </Pressable>
+            {b.openTables.map((t, i) => (
+              <TableRow key={t.sessionId} t={t} i={i} sub={(b.worst.find((w) => w.sessionId === t.sessionId)?.reason ?? "Nothing needed") + (t.waiter ? ` · ${t.waiter}` : "")} />
             ))}
           </View>
         )
       ) : (
-        <Pressable accessibilityRole="button" onPress={go(GO.tables)}>
-          <Text style={styles.big}>{open}<Text style={styles.unit}>  {b.open === 1 ? "table open" : "tables open"}</Text></Text>
-          <Row label="At risk" count={b.atRisk} tone="bad" onPress={go(GO.tables)} />
-          <Row label="To watch" count={b.watch} tone="warn" onPress={go(GO.tables)} />
-        </Pressable>
+        <View>
+          <Pressable accessibilityRole="button" onPress={go(GO.tables)}>
+            <Text style={styles.big}>{open}<Text style={styles.unit}>  {b.open === 1 ? "table open" : "tables open"}</Text></Text>
+            <Row label="At risk" count={b.atRisk} tone="bad" onPress={go(GO.tables)} />
+            <Row label="To watch" count={b.watch} tone="warn" onPress={go(GO.tables)} />
+          </Pressable>
+          {b.openTables.map((t, i) => (
+            <TableRow key={t.sessionId} t={t} i={i} sub={t.waiter ?? "Nobody serving"} />
+          ))}
+        </View>
       )}
+      <EndTableSheet
+        accessToken={state.accessToken}
+        sessionId={closing?.sessionId ?? null}
+        tableName={closing?.table}
+        visible={closing !== null}
+        onClose={() => setClosing(null)}
+        onEnded={() => {
+          setClosing(null);
+          void summary.refresh();
+        }}
+      />
     </CardShell>
   );
 }
@@ -437,7 +475,7 @@ function TableRequests({ summary, view, look }: Props) {
       ) : (
         <View>
           {b.waiting.map((r, i) => (
-            <Pressable key={`${r.table}-${r.kind}-${i}`} accessibilityRole="button" onPress={go(GO.tables)} style={[styles.listRow, i > 0 && styles.divider]}>
+            <Pressable key={`${r.table}-${r.kind}-${i}`} accessibilityRole="button" onPress={goTable(r.sessionId)} style={[styles.listRow, i > 0 && styles.divider]}>
               <Text style={styles.listName} numberOfLines={1}>{requestKindLabel(r.kind)} · {r.table}</Text>
               <Text style={[styles.listCount, { color: r.minutes >= 10 ? colors.destructive : colors.mutedForeground }]}>{waitText(r.minutes)}</Text>
             </Pressable>
@@ -533,6 +571,8 @@ const styles = themedStyles(() =>
     thNum: { width: 62, textAlign: "right", fontSize: 11, fontWeight: "700", letterSpacing: 0.6, textTransform: "uppercase", color: colors.mutedForeground },
     tableRow: { flexDirection: "row", alignItems: "center", paddingVertical: spacing.sm },
     num: { width: 62, textAlign: "right", fontSize: typography.body, color: colors.foreground },
+    closeBtn: { alignSelf: "center", borderWidth: 1, borderColor: colors.destructive, borderRadius: radius.round, paddingHorizontal: spacing.md, paddingVertical: 6 },
+    closeText: { fontSize: typography.small, fontWeight: "700", color: colors.destructive },
     listRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: spacing.sm },
     listName: { flex: 1, fontSize: typography.body, color: colors.foreground },
     listCount: { fontSize: typography.body, fontWeight: "700" },
