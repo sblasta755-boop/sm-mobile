@@ -145,8 +145,11 @@ function HistoryCard({ entry, open, onToggle }: { entry: TableHistoryEntry; open
             {entry.bill ? `  -  ${money(entry.bill.totals.total, entry.bill.currency)}` : ""}
           </Text>
         </View>
-        <View style={[styles.badge, bad && styles.badgeBad]}>
-          <Text style={[styles.badgeText, bad && styles.badgeTextBad]}>{outcome}</Text>
+        <View style={styles.badgeCol}>
+          <View style={[styles.badge, bad && styles.badgeBad]}>
+            <Text style={[styles.badgeText, bad && styles.badgeTextBad]}>{outcome}</Text>
+          </View>
+          {entry.endedByManagement ? <Text style={styles.byManagement}>Closed by management</Text> : null}
         </View>
         <Ionicons name={open ? "chevron-up" : "chevron-down"} size={18} color={colors.mutedForeground} />
       </Pressable>
@@ -232,6 +235,8 @@ const styles = themedStyles(() =>
     cardMain: { flex: 1 },
     cardTitle: { fontSize: typography.body, fontWeight: "600", color: colors.foreground },
     cardSub: { fontSize: typography.tiny, color: colors.mutedForeground },
+    badgeCol: { alignItems: "flex-end", gap: 2 },
+    byManagement: { fontSize: typography.tiny, color: colors.mutedForeground },
     badge: { borderRadius: radius.xl, backgroundColor: colors.muted, paddingHorizontal: spacing.sm, paddingVertical: 2 },
     badgeBad: { backgroundColor: `${colors.destructive}22` },
     badgeText: { fontSize: typography.tiny, fontWeight: "600", color: colors.mutedForeground },

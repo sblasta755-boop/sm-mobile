@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { useSmartClean } from "@/features/store";
 import { attendTableSession, claimTableSession, getPendingTableOrders, listTableSessions } from "@/api/client";
 import { elapsedLabel, riskLabel, sortByRisk, startedLabel } from "@/features/tableRisk";
+import { splitBlockedMessage } from "@/features/tableSplit";
 import type { PendingTableOrder, TableSession } from "@/types/smartclean";
 import { colors, radius, shadows, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
@@ -80,7 +81,7 @@ export default function TablesScreen() {
       try {
         const result = await claimTableSession(state.accessToken, { value: value.trim().toUpperCase() });
         if (result.blocked) {
-          setError(result.blockedReason ?? "This table is occupied");
+          setError(result.sections?.length ? splitBlockedMessage(result.sections) : (result.blockedReason ?? "This table is occupied"));
           return;
         }
         if (result.takeoverOffered) {

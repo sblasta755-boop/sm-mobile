@@ -58,7 +58,7 @@ export function useManagerOverviewData() {
   const needsSiteAssignment = (currentUser?.siteIds?.length ?? 0) === 0 && currentUser?.role === "site_manager";
 
   const shortcuts: Shortcut[] = [
-    { key: "report", label: "Management report", icon: "document-text-outline", to: "/management-report" },
+    { key: "report", label: "Reports", icon: "document-text-outline", to: "/my-reports" },
     ...(scheduleOn ? [{ key: "schedule", label: "Schedule", icon: "calendar-outline" as Glyph, to: "/schedule" }] : []),
     ...(canUsePayroll ? [{ key: "payruns", label: "Pay runs", icon: "cash-outline" as Glyph, to: "/pay-runs" }] : []),
     ...(noticeboardOn ? [{ key: "noticeboard", label: "Noticeboard", icon: "megaphone-outline" as Glyph, to: "/noticeboard" }] : []),

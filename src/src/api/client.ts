@@ -1,6 +1,8 @@
 import Constants from "expo-constants";
 import { isDefinitiveRefreshRejection } from "@/domain/refreshRejection";
 import type { TableHistory } from "@/features/tableHistory";
+import type { TableAnalytics } from "@/features/tableAnalytics";
+import type { TableOverview } from "@/features/tableFloor";
 import type { VerificationStep, buildAnswers as buildVerificationAnswers } from "@/domain/verification";
 import type {
   AirbnbTurnover,
@@ -999,6 +1001,38 @@ export function resolveQr(
 
 // ---- Waiter table sessions ----
 
+/** Split a table into parts while serving it: `sections` is how many live parts it should have in all (2 to 4). */
+export function splitTableSession(accessToken: string, sessionId: string, sections: number) {
+  return request<TableSession[]>(
+    `/table-sessions/${sessionId}/split`,
+    { method: "POST", body: JSON.stringify({ sections }) },
+    accessToken,
+  );
+}
+
+/** Put a split table back together (only when the other parts are empty and yours). */
+export function mergeTableSession(accessToken: string, sessionId: string) {
+  return request<TableSession>(`/table-sessions/${sessionId}/merge`, { method: "POST" }, accessToken);
+}
+
+/** Give this table, or this part of a split table, to a colleague clocked in at the same site. */
+export function handOverTableSession(accessToken: string, sessionId: string, waiterId: string) {
+  return request<TableSession>(
+    `/table-sessions/${sessionId}/handover`,
+    { method: "POST", body: JSON.stringify({ waiterId }) },
+    accessToken,
+  );
+}
+
+/** The waiters clocked in at a site who could take over a table. */
+export function getTableColleagues(accessToken: string, siteId: string) {
+  return request<{ id: string; name: string | null }[]>(
+    `/table-sessions/colleagues?siteId=${encodeURIComponent(siteId)}`,
+    {},
+    accessToken,
+  );
+}
+
 export function claimTableSession(
   accessToken: string,
   payload: {
@@ -1006,6 +1040,7 @@ export function claimTableSession(
     confirmTakeover?: boolean;
     takeoverReason?: string;
     takeoverNote?: string;
+    section?: string;
   },
 ) {
   return request<TableSessionClaimResult>(
@@ -1032,6 +1067,25 @@ export function getMyTableHistory(
   if (params.fromDate) query.set("fromDate", params.fromDate);
   if (params.toDate) query.set("toDate", params.toDate);
   return request<TableHistory>(`/table-sessions/history?${query.toString()}`, {}, accessToken);
+}
+
+/** Every open table on the manager's sites, with its risk level and waiter. */
+export function getTableOverview(accessToken: string, siteId?: string) {
+  const suffix = siteId ? `?siteId=${encodeURIComponent(siteId)}` : "";
+  return request<TableOverview>(`/table-sessions/overview${suffix}`, {}, accessToken);
+}
+
+/** Table service analytics for managers and supervisors: volume, speed, ratings, money and menu for a period. */
+export function getTableAnalytics(
+  accessToken: string,
+  params: { fromDate?: string; toDate?: string; siteId?: string } = {},
+) {
+  const query = new URLSearchParams();
+  if (params.fromDate) query.set("fromDate", params.fromDate);
+  if (params.toDate) query.set("toDate", params.toDate);
+  if (params.siteId) query.set("siteId", params.siteId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<TableAnalytics>(`/table-sessions/reports/analytics${suffix}`, {}, accessToken);
 }
 
 /** What a notification about a table should open: its session, or why there is none (unclaimed, with someone else, gone). */
@@ -1186,6 +1240,15 @@ export function voidTableOrderLine(
   return request<TableOrder>(
     `/table-service/orders/lines/${lineId}/void`,
     { method: "POST", body: JSON.stringify({ reason }) },
+    accessToken,
+  );
+}
+
+/** Answer every waiting request of one kind on a table at once (the folded "x17" card). */
+export function acknowledgeTableRequestsOfKind(accessToken: string, sessionId: string, kind: string, note?: string) {
+  return request<TableSession>(
+    `/table-sessions/${sessionId}/requests/acknowledge-kind`,
+    { method: "POST", body: JSON.stringify({ kind, note }) },
     accessToken,
   );
 }

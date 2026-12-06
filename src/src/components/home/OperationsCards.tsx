@@ -44,7 +44,8 @@ const GO = {
   inspections: "/kanban",
   compliance: "/hourly-compliance",
   noticeboard: "/noticeboard",
-  tables: "/tables",
+  tables: "/tables-floor",
+  tableAnalytics: "/table-analytics",
 } as const;
 const go = (to: string) => () => router.push(to as never);
 // A table's own screen. A manager can open any table there, and end it.
@@ -392,9 +393,9 @@ function TablesNow({ summary, view, look }: Props) {
   const waiting = summary.status("tables") === "loading";
   const open = b ? `${b.open}` : "";
   // The table being closed from this card.
-  const [closing, setClosing] = useState<{ sessionId: string; table: string } | null>(null);
+  const [closing, setClosing] = useState<{ sessionId: string; table: string; waiter?: string | null } | null>(null);
 
-  const TableRow = ({ t, i, sub }: { t: { sessionId: string; table: string; level: string }; i: number; sub: string }) => (
+  const TableRow = ({ t, i, sub }: { t: { sessionId: string; table: string; level: string; waiter?: string | null }; i: number; sub: string }) => (
     <View style={[styles.person, i > 0 && styles.divider]}>
       <Pressable accessibilityRole="button" onPress={goTable(t.sessionId)} style={{ flex: 1, flexDirection: "row", gap: spacing.sm }}>
         <View style={[styles.dot, { backgroundColor: t.level === "at_risk" ? colors.destructive : t.level === "watch" ? colors.warning : colors.success }]} />
@@ -406,7 +407,7 @@ function TablesNow({ summary, view, look }: Props) {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Close ${t.table}`}
-        onPress={() => setClosing({ sessionId: t.sessionId, table: t.table })}
+        onPress={() => setClosing({ sessionId: t.sessionId, table: t.table, waiter: t.waiter })}
         style={({ pressed }) => [styles.closeBtn, pressed && { opacity: 0.7 }]}
       >
         <Text style={styles.closeText}>Close</Text>
@@ -444,10 +445,20 @@ function TablesNow({ summary, view, look }: Props) {
           ))}
         </View>
       )}
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Open table service analytics"
+        onPress={go(GO.tableAnalytics)}
+        style={({ pressed }) => [{ paddingTop: spacing.sm, minHeight: 44, justifyContent: "center" }, pressed && { opacity: 0.7 }]}
+      >
+        <Text style={[styles.sub, { color: colors.primary, fontWeight: "600" }]}>Table analytics</Text>
+      </Pressable>
       <EndTableSheet
         accessToken={state.accessToken}
         sessionId={closing?.sessionId ?? null}
         tableName={closing?.table}
+        servedBy={closing?.waiter}
+        byManagement
         visible={closing !== null}
         onClose={() => setClosing(null)}
         onEnded={() => {

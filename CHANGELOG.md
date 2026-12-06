@@ -3,6 +3,46 @@
 Own versioning (not the store version in `app.json`): `MAJOR.MINOR.PATCH`. MAJOR = breaking change, MINOR = new feature, PATCH = fix or internal change.
 Newest first. One entry per piece of work.
 
+## 1.23.1 - 2026-12-06
+No native module change, so this goes out as an update.
+### Fixed
+- Managers and supervisors saw a "Management report" button, and the Reports row in Profile opened the management report directly. Both now open the Reports screen with the full list of reports, like the web app.
+
+## 1.27.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Table splitting on the table screen: "Split table" (2 to 4 parts), "Add a part", "Hand over" to a clocked-in colleague and "Merge back", in sheets that match the web app. Each part is its own table ("Table 12 A") in My Tables and the manager floor. Scanning a split table you do not serve says who has each part.
+
+## 1.26.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Fixed
+- Table screen: a refused action (Acknowledge, attend, Bill presented, Snooze, the clean check) now shows an alert instead of a message at the bottom of a long page, and "not clocked in" also shows a banner at the top with a Clock in button. (Night shifts being refused after midnight is fixed in backend 1.30.0.)
+
+## 1.25.0 - 2026-12-06
+No native module change, so this goes out as an update.
+### Changed
+- Table screen: guest requests still waiting are folded into one card per kind with a count ("Needs help x17"), the longest wait and each distinct note once. "Acknowledge all (17)" answers the card in one tap; a new ask afterwards starts a new card at one. Same for a table nobody has taken yet.
+
+## 1.24.0 - 2026-12-06
+No native module change, so this goes out as an update.
+### Added
+- A table closed by management is marked "Closed by management" in My Tables history and the timeline, and on the closed table's screen.
+### Changed
+- The End table sheet is redesigned to match the web app exactly: reasons with a short description each, a segmented payment method, a cleaning-task note, a management notice naming the waiter, and End table / Cancel.
+- On a table's screen, management only views it and can close it ("Close this table"); attending, acknowledging, bill and order actions are the waiter's.
+
+## 1.23.0 - 2026-12-06
+No native module change, so this goes out as an update.
+### Added
+- Tables screen for managers (organisation admins, operations managers, site managers, supervisors): every open table on their sites, worst first, with search, a Close button on each and a link to the table analytics. No new tab: it opens from the "Tables now" and "Guest requests" home cards.
+### Fixed
+- Tapping "Tables now" or "Guest requests" sent managers to the waiter's My Tables, which turned them back to their home.
+
+## 1.22.0 - 2026-12-06
+No native module change, so this goes out as an update.
+### Added
+- Table analytics screen for managers and supervisors, opened from "Table analytics" on the Tables now home card: headline figures, tables per day, busiest times, guest response speed, how tables ended, time at the table, ratings, searchable waiter and table lists, and menu best sellers (managers only), for 7, 30 or 90 days.
+
 ## 1.21.2 - 2026-12-05
 No native module change, so this goes out as an update.
 ### Fixed

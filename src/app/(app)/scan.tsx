@@ -25,6 +25,7 @@ import {
   startTask as startTaskRequest,
 } from "@/api/client";
 import { reportBatteryOnce } from "@/features/deviceHealth";
+import { splitBlockedMessage } from "@/features/tableSplit";
 import { getCurrentCoords } from "@/services/geolocation";
 import { useTenantBranding } from "@/services/branding";
 import { colors, radius, spacing, typography, themedStyles, status, useThemeVersion } from "@/theme";
@@ -384,7 +385,7 @@ export default function ScanScreen() {
               setResult({
                 code,
                 ok: false,
-                reason: claimResult.blockedReason ?? "This table is occupied.",
+                reason: claimResult.sections?.length ? splitBlockedMessage(claimResult.sections) : (claimResult.blockedReason ?? "This table is occupied."),
                 locationId: location.id,
                 linkedName: location.name,
               });

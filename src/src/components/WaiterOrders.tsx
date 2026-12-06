@@ -33,7 +33,8 @@ interface Draft {
 }
 
 /** The table's guest orders (accept, trim or decline) and its bill so far. */
-export function WaiterOrders({ sessionId, ended, tableName }: { sessionId: string; ended: boolean; tableName?: string }) {
+export function WaiterOrders({ sessionId, ended, readOnly = false, tableName }: { sessionId: string; ended: boolean; /** Management looking at the table: orders are shown, not actioned. */ readOnly?: boolean; tableName?: string }) {
+  const locked = ended || readOnly;
   useThemeVersion();
   const { state } = useSmartClean();
   const token = state.accessToken;
@@ -131,7 +132,7 @@ export function WaiterOrders({ sessionId, ended, tableName }: { sessionId: strin
                         {line.status === "accepted" && line.qtyAccepted < line.qty ? <Text style={styles.warn}>Only {line.qtyAccepted} confirmed</Text> : null}
                       </View>
                       <Text style={[styles.price, line.status === "declined" && styles.struck]}>{m(line.lineTotalMinor)}</Text>
-                      {!ended && line.qtyAccepted > 0 && (
+                      {!locked && line.qtyAccepted > 0 && (
                         <Pressable
                           onPress={() => removeLine(line.id, line.name)}
                           hitSlop={8}
@@ -146,7 +147,7 @@ export function WaiterOrders({ sessionId, ended, tableName }: { sessionId: strin
                   ))}
                 </View>
                 {order.note ? <Text style={styles.hint}>Guest note: {order.note}</Text> : null}
-                {waiting && !ended && (
+                {waiting && !locked && (
                   <View style={styles.actions}>
                     <Button style={{ flex: 1 }} loading={busy} onPress={async () => { if (token) await run(() => decideTableOrder(token, order.id, { action: "accept_all" })); }}>
                       Accept all

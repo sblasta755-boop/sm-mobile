@@ -15,6 +15,8 @@ export interface TableHistoryEntry {
   minutesOpen: number;
   endReason?: string | null;
   endNote?: string | null;
+  endedByManagement?: boolean;
+  endedByName?: string | null;
   cleaningRequired?: boolean | null;
   requests: {
     id: string;
@@ -98,6 +100,12 @@ const REQUEST_KINDS: Record<string, string> = {
   assistance: "Asked for help",
 };
 
+/** "Closed by management" (naming who, when known), or null when the waiter closed it or it is still open. */
+export function closedByText(entry: Pick<TableHistoryEntry, "endedByManagement" | "endedByName">): string | null {
+  if (!entry.endedByManagement) return null;
+  return entry.endedByName ? `Closed by management (${entry.endedByName})` : "Closed by management";
+}
+
 export function outcomeText(entry: TableHistoryEntry): string {
   if (entry.status !== "ended") return entry.status === "bill_requested" ? "Waiting to pay" : "Open now";
   return END_REASONS[entry.endReason ?? ""] ?? "Ended";
@@ -151,7 +159,13 @@ export function buildTimeline(entry: TableHistoryEntry): TimelineEvent[] {
         .join(" "),
     });
   }
-  if (entry.endedAt) events.push({ at: entry.endedAt, title: `Table closed: ${outcomeText(entry)}`, detail: entry.endNote ?? undefined });
+  if (entry.endedAt) {
+    events.push({
+      at: entry.endedAt,
+      title: `Table closed: ${outcomeText(entry)}`,
+      detail: [closedByText(entry), entry.endNote].filter(Boolean).join(". ") || undefined,
+    });
+  }
   if (entry.rating) {
     events.push({ at: entry.rating.at, title: `Guests rated the service ${entry.rating.stars} out of 5`, detail: entry.rating.note ?? undefined });
   }

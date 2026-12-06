@@ -1002,6 +1002,8 @@ export interface TableSession {
   locationName?: string;
   waiterId: string;
   waiterName?: string;
+  /** The part of a split table ("A", "B"...). `locationName` already includes it ("Table 12 B"). */
+  section?: string | null;
   status: WaiterSessionStatus;
   /** The short-lived signed token currently displayed on the waiter's
    * screen as a QR - see the backend's app.services.
@@ -1027,6 +1029,9 @@ export interface TableSession {
   endedAt?: string;
   endReason?: WaiterSessionEndReason;
   endNote?: string;
+  /** Management closed it rather than the waiter serving it, and who. */
+  endedByManagement?: boolean;
+  endedByName?: string | null;
   previousSessionId?: string;
   /** Set once the claim flow's "is this table clean?" prompt has been
    * answered for this session - true means a cleaning Task was
@@ -1076,6 +1081,8 @@ export interface TableSessionClaimResult {
   servedByName?: string;
   takeoverOffered?: boolean;
   staleSignal?: string;
+  /** A split table with no part chosen: each part, who serves it and whether it is yours. */
+  sections?: { label: string; servedByName?: string | null; mine: boolean; sessionId: string }[] | null;
 }
 
 /** A waiter's own aggregate customer rating - see GET /table-sessions/

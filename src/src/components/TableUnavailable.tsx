@@ -2,6 +2,7 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { elapsedLabel } from "@/features/tableRisk";
+import { groupRequests } from "@/features/tableRequests";
 import type { TableRequest, TableRequestKind, TableResolve } from "@/types/smartclean";
 import { colors, radius, shadows, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
@@ -54,18 +55,30 @@ export function TableUnavailable({ info, canClaim }: { info: TableResolve; canCl
       {unclaimed && info.requests.length > 0 && (
         <View style={styles.panel}>
           <Text style={styles.eyebrow}>Guests are waiting</Text>
-          {sortRequests(info.requests).map((request) => {
-            const kind = REQUEST_INFO[request.kind] ?? REQUEST_INFO.assistance;
+          {groupRequests(info.requests).map((group) => {
+            const kind = REQUEST_INFO[group.kind as TableRequestKind] ?? REQUEST_INFO.assistance;
             const color = kind.tone();
             return (
-              <View key={request.id} style={[styles.req, { borderColor: `${color}40` }]}>
+              <View key={group.kind} style={[styles.req, { borderColor: `${color}40` }]}>
                 <View style={[styles.reqIcon, { backgroundColor: `${color}1F` }]}>
                   <Ionicons name={kind.icon} size={20} color={color} />
                 </View>
                 <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={styles.reqTitle}>{kind.label}</Text>
-                  <Text style={styles.sub}>Waiting {elapsedLabel(request.createdAt)}</Text>
-                  {request.note ? <Text style={styles.note}>{request.note}</Text> : null}
+                  <View style={styles.titleRow}>
+                    <Text style={styles.reqTitle}>{kind.label}</Text>
+                    {group.count > 1 ? (
+                      <View style={styles.countPill} accessibilityLabel={`${group.count} requests`}>
+                        <Text style={styles.countText}>x{group.count}</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <Text style={styles.sub}>Waiting {elapsedLabel(group.oldestAt)}</Text>
+                  {group.notes.map((note) => (
+                    <Text key={note} style={styles.note}>
+                      {note}
+                    </Text>
+                  ))}
+                  {group.moreNotes > 0 ? <Text style={styles.sub}>+{group.moreNotes} more notes</Text> : null}
                 </View>
               </View>
             );
@@ -117,6 +130,9 @@ const styles = themedStyles(() => StyleSheet.create({
   eyebrow: { fontSize: typography.tiny, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1.2, color: colors.mutedForeground, paddingHorizontal: spacing.xs },
   req: { flexDirection: "row", alignItems: "center", gap: spacing.md, padding: spacing.md, borderRadius: radius.xl + 2, borderWidth: 1, backgroundColor: colors.background },
   reqIcon: { width: 44, height: 44, borderRadius: radius.xl, alignItems: "center", justifyContent: "center" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  countPill: { borderRadius: radius.round, backgroundColor: colors.primary, paddingHorizontal: spacing.sm, paddingVertical: 2 },
+  countText: { fontSize: typography.small, fontWeight: "800", color: colors.primaryForeground },
   reqTitle: { fontSize: typography.h2, fontWeight: "800", color: colors.foreground },
   note: { fontSize: typography.body, fontStyle: "italic", color: colors.foreground },
   primary: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.sm, minHeight: 52, borderRadius: radius.xl, backgroundColor: colors.primary },
