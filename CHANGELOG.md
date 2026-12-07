@@ -8,6 +8,17 @@ No native module change, so this goes out as an update.
 ### Fixed
 - Managers and supervisors saw a "Management report" button, and the Reports row in Profile opened the management report directly. Both now open the Reports screen with the full list of reports, like the web app.
 
+## 1.28.1 - 2026-12-07
+No native module change, so this goes out as an update.
+### Fixed
+- Scanning a table that is already split into parts only said "Choose a part" with nothing to choose. The scan result (and My Tables' typed code) now lists the parts: "Open" for one you serve, and "Ask {waiter} to share part A" for one somebody else serves; the waiter accepts and you get a new part. When the table is already at its most parts it says so instead.
+
+## 1.28.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Scan: a table somebody else serves now offers "Ask {waiter} to split this table". It waits for their answer (Cancel, and Ask again after a decline or no answer) and opens your part when they accept.
+- Table screen: when a colleague asks to share the table you serve, an Accept / Decline card appears at the top. Accepting splits the table and gives them a part.
+
 ## 1.27.0 - 2026-12-07
 No native module change, so this goes out as an update.
 ### Added

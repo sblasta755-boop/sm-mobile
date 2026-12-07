@@ -3,6 +3,7 @@ import { isDefinitiveRefreshRejection } from "@/domain/refreshRejection";
 import type { TableHistory } from "@/features/tableHistory";
 import type { TableAnalytics } from "@/features/tableAnalytics";
 import type { TableOverview } from "@/features/tableFloor";
+import type { TableSplitRequestRecord } from "@/types/smartclean";
 import type { VerificationStep, buildAnswers as buildVerificationAnswers } from "@/domain/verification";
 import type {
   AirbnbTurnover,
@@ -1000,6 +1001,36 @@ export function resolveQr(
 }
 
 // ---- Waiter table sessions ----
+
+/** A waiter asks the waiter who serves a table to share it (split it and give them a part). */
+export function askToSplitTable(accessToken: string, payload: { value: string; section?: string | null }) {
+  return request<TableSplitRequestRecord>(
+    "/table-sessions/split-requests",
+    { method: "POST", body: JSON.stringify({ value: payload.value, section: payload.section ?? undefined }) },
+    accessToken,
+  );
+}
+
+export function getTableSplitRequest(accessToken: string, requestId: string) {
+  return request<TableSplitRequestRecord>(`/table-sessions/split-requests/${encodeURIComponent(requestId)}`, {}, accessToken);
+}
+
+/** The serving waiter's answer: accept splits the table and gives the asker the new part. */
+export function decideTableSplitRequest(accessToken: string, requestId: string, accept: boolean) {
+  return request<TableSplitRequestRecord>(
+    `/table-sessions/split-requests/${encodeURIComponent(requestId)}/decision`,
+    { method: "POST", body: JSON.stringify({ accept }) },
+    accessToken,
+  );
+}
+
+export function cancelTableSplitRequest(accessToken: string, requestId: string) {
+  return request<TableSplitRequestRecord>(
+    `/table-sessions/split-requests/${encodeURIComponent(requestId)}/cancel`,
+    { method: "POST" },
+    accessToken,
+  );
+}
 
 /** Split a table into parts while serving it: `sections` is how many live parts it should have in all (2 to 4). */
 export function splitTableSession(accessToken: string, sessionId: string, sections: number) {

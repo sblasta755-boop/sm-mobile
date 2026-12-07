@@ -26,6 +26,9 @@ import {
 } from "@/api/client";
 import { reportBatteryOnce } from "@/features/deviceHealth";
 import { splitBlockedMessage } from "@/features/tableSplit";
+import { SplitAskPanel } from "@/components/SplitAskPanel";
+import { SplitPartsPicker } from "@/components/SplitPartsPicker";
+import type { SplitPart } from "@/features/splitRequests";
 import { getCurrentCoords } from "@/services/geolocation";
 import { useTenantBranding } from "@/services/branding";
 import { colors, radius, spacing, typography, themedStyles, status, useThemeVersion } from "@/theme";
@@ -75,6 +78,10 @@ interface ScanResult {
   clockedOut?: boolean;
   geofenceVerified?: boolean;
   geofenceDetail?: GeofenceDetail;
+  /** Blocked by another waiter's table that can be split: offers "Ask to split this table". */
+  splitAsk?: { value: string; section?: string | null; servedBy?: string };
+  /** A table split into parts where the waiter serves none (or several): choose a part. */
+  parts?: { value: string; sections: SplitPart[]; canAsk: boolean };
   siteName?: string;
   /** The device's own confidence radius for the fix behind this scan -
    * see DeviceCoords.accuracy. Shown alongside a geofence rejection so
@@ -388,6 +395,13 @@ export default function ScanScreen() {
                 reason: claimResult.sections?.length ? splitBlockedMessage(claimResult.sections) : (claimResult.blockedReason ?? "This table is occupied."),
                 locationId: location.id,
                 linkedName: location.name,
+                splitAsk:
+                  claimResult.splitRequestable && !claimResult.sections?.length
+                    ? { value: code, section: claimResult.section, servedBy: claimResult.servedByName }
+                    : undefined,
+                parts: claimResult.sections?.length
+                  ? { value: code, sections: claimResult.sections, canAsk: claimResult.splitRequestable === true }
+                  : undefined,
               });
               return;
             }
@@ -804,6 +818,24 @@ export default function ScanScreen() {
           ) : (
             <View style={styles.resultBody}>
               <Text style={styles.resultError}>{result.reason}</Text>
+              {result.splitAsk && state.accessToken ? (
+                <SplitAskPanel
+                  token={state.accessToken}
+                  value={result.splitAsk.value}
+                  section={result.splitAsk.section}
+                  servedBy={result.splitAsk.servedBy}
+                  onAccepted={(sessionId) => router.replace({ pathname: "/tables/[sessionId]", params: { sessionId } })}
+                />
+              ) : null}
+              {result.parts && state.accessToken ? (
+                <SplitPartsPicker
+                  token={state.accessToken}
+                  value={result.parts.value}
+                  parts={result.parts.sections}
+                  canAsk={result.parts.canAsk}
+                  onOpen={(sessionId) => router.replace({ pathname: "/tables/[sessionId]", params: { sessionId } })}
+                />
+              ) : null}
               {result.locationId && (
                 <Button
                   variant="outline"

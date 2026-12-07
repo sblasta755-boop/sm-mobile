@@ -7,6 +7,7 @@ import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import { EndTableSheet } from "@/components/EndTableSheet";
 import { SplitTableActions } from "@/components/SplitTableActions";
+import { SplitRequestsCard } from "@/components/SplitRequestsCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { WaiterOrders } from "@/components/WaiterOrders";
 import { REQUEST_INFO, TableUnavailable } from "@/components/TableUnavailable";
@@ -314,6 +315,10 @@ export default function TableSessionDetailScreen() {
           </View>
         </View>
       </FadeIn>
+
+      {!isManagement && !ended && (session.splitRequests?.length ?? 0) > 0 && state.accessToken ? (
+        <SplitRequestsCard token={state.accessToken} requests={session.splitRequests ?? []} onDecided={() => void load()} />
+      ) : null}
 
       {notClockedIn && !isManagement ? (
         <View accessibilityRole="alert" style={styles.notClocked}>

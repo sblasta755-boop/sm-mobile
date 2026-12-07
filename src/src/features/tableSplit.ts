@@ -10,7 +10,7 @@ export interface SplitPart {
 /** What to tell a waiter who scanned a split table where they have no single part to open. */
 export function splitBlockedMessage(parts: SplitPart[]): string {
   const lines = parts.map((p) => `Part ${p.label}: ${p.mine ? "yours" : (p.servedByName ?? "another waiter")}`);
-  return `This table is split. ${lines.join(". ")}. Ask the waiter to hand a part over to you.`;
+  return `This table is split. ${lines.join(". ")}. Ask a part's waiter to share the table.`;
 }
 
 export const PART_COUNTS = [2, 3, 4] as const;

@@ -1004,6 +1004,8 @@ export interface TableSession {
   waiterName?: string;
   /** The part of a split table ("A", "B"...). `locationName` already includes it ("Table 12 B"). */
   section?: string | null;
+  /** Waiters waiting to hear whether they may share this table; the serving waiter answers them. */
+  splitRequests?: { id: string; requesterId: string; requesterName?: string | null; createdAt: string }[];
   status: WaiterSessionStatus;
   /** The short-lived signed token currently displayed on the waiter's
    * screen as a QR - see the backend's app.services.
@@ -1083,6 +1085,24 @@ export interface TableSessionClaimResult {
   staleSignal?: string;
   /** A split table with no part chosen: each part, who serves it and whether it is yours. */
   sections?: { label: string; servedByName?: string | null; mine: boolean; sessionId: string }[] | null;
+  /** Blocked by another waiter's table that can be split: ask them to share it. */
+  splitRequestable?: boolean;
+  /** The part the blocked answer is about, passed back when asking. */
+  section?: string | null;
+}
+
+/** A waiter's request to the serving waiter to share a table (split it and give them a part). */
+export interface TableSplitRequestRecord {
+  id: string;
+  status: "pending" | "accepted" | "declined" | "cancelled" | "expired";
+  sessionId: string;
+  locationName?: string | null;
+  requesterId: string;
+  requesterName?: string | null;
+  servedByName?: string | null;
+  createdAt: string;
+  /** The part the asker got, once accepted. */
+  newSessionId?: string | null;
 }
 
 /** A waiter's own aggregate customer rating - see GET /table-sessions/
