@@ -3,10 +3,30 @@
 Own versioning (not the store version in `app.json`): `MAJOR.MINOR.PATCH`. MAJOR = breaking change, MINOR = new feature, PATCH = fix or internal change.
 Newest first. One entry per piece of work.
 
+## 1.29.1 - 2026-12-07
+No native module change, so this goes out as an update.
+### Changed
+- Supervisor home: Tables is now a tile, second after Task board, in place of the "Tables now" card added in 1.29.0. It shows open and at-risk tables and opens the floor, where each can be closed. Both stay at the front even when another shortcut has something waiting.
+
+## 1.29.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Editing a team member: the Role, Site and Status dropdowns always have a search box, even when the list is short.
+
 ## 1.23.1 - 2026-12-06
 No native module change, so this goes out as an update.
 ### Fixed
 - Managers and supervisors saw a "Management report" button, and the Reports row in Profile opened the management report directly. Both now open the Reports screen with the full list of reports, like the web app.
+
+## 1.29.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Supervisor home: the "Tables now" card (as on the managers' home) right under the shortcuts, with open tables, which need someone and a Close button on each; tapping a table opens it. Shows only when the organisation uses table service.
+
+## 1.28.2 - 2026-12-07
+No native module change, so this goes out as an update.
+### Fixed
+- Table screen: Acknowledge, "I've been to this table", Bill presented and Snooze take one action at a time, with a spinner and the other buttons locked until the server answers. Accept/Decline on a share request, Split, Hand over, Merge back and Ask to split also ignore a second tap while one is sending.
 
 ## 1.28.1 - 2026-12-07
 No native module change, so this goes out as an update.

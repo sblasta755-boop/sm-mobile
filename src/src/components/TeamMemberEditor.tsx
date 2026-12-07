@@ -154,6 +154,7 @@ export function TeamMemberEditor({
           <Text style={styles.title}>Edit {user.name}</Text>
           <SelectField
             label="Role"
+            searchable
             value={roles.find((r) => r.key === roleKey)?.label ?? roleLabel(staffRoles, roleKey)}
             options={roles.map((r) => r.label)}
             onChange={(label) => changeRole(roles.find((r) => r.label === label)?.key ?? roleKey)}
@@ -190,12 +191,13 @@ export function TeamMemberEditor({
           ) : (
             <SelectField
               label="Site"
+              searchable
               value={siteList.find((s) => s.id === siteId)?.name ?? "Choose a site"}
               options={siteList.map((s) => s.name)}
               onChange={(name) => setSiteId(siteList.find((s) => s.name === name)?.id ?? siteId)}
             />
           )}
-          <SelectField label="Status" value={status} options={Array.from(new Set([...STATUSES, status]))} onChange={setStatus} />
+          <SelectField label="Status" searchable value={status} options={Array.from(new Set([...STATUSES, status]))} onChange={setStatus} />
           <View style={styles.buttons}>
             <View style={styles.half}>
               <Button variant="outline" disabled={saving} onPress={onClose}>

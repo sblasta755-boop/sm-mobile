@@ -82,6 +82,10 @@ export default function TableSessionDetailScreen() {
   const [snoozing, setSnoozing] = useState(false);
   // The server refused table work because the waiter is not clocked in.
   const [notClockedIn, setNotClockedIn] = useState(false);
+  // One waiter action at a time: while one is on its way every action button locks, and a second tap is ignored (the
+  // ref is read at once, so two taps in the same moment cannot both pass).
+  const [acting, setActing] = useState(false);
+  const actingNow = useRef(false);
 
   const [takeoverBusy, setTakeoverBusy] = useState(false);
   const [takeoverReason, setTakeoverReason] = useState<WaiterSessionEndReason>("other");
@@ -135,7 +139,13 @@ export default function TableSessionDetailScreen() {
   // banner at the top as well. (The message used to land at the very bottom of a long page, or nowhere.)
   const act = useCallback(
     async (fn: () => Promise<TableSession>): Promise<boolean> => {
-      const outcome = await attempt(fn);
+      if (actingNow.current) return false;
+      actingNow.current = true;
+      setActing(true);
+      const outcome = await attempt(fn).finally(() => {
+        actingNow.current = false;
+        setActing(false);
+      });
       if (!outcome.ok) {
         setNotClockedIn(!!outcome.notClockedIn);
         appAlert(outcome.notClockedIn ? "You are not clocked in" : "Could not do that", outcome.message);
@@ -373,12 +383,14 @@ export default function TableSessionDetailScreen() {
             {!isManagement ? (
               <Pressable
                 accessibilityRole="button"
-                style={({ pressed }) => [styles.alertAction, pressed && styles.pressed]}
+                disabled={acting}
+                accessibilityState={{ disabled: acting, busy: acting }}
+                style={({ pressed }) => [styles.alertAction, pressed && styles.pressed, acting && styles.locked]}
                 onPress={() => {
                   if (state.accessToken) void act(() => attendTableSession(state.accessToken as string, session.id));
                 }}
               >
-                <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
+                {acting ? <ActivityIndicator size="small" color={colors.primary} /> : <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />}
                 <Text style={styles.actionText}>I&apos;ve been to this table</Text>
               </Pressable>
             ) : null}
@@ -468,10 +480,12 @@ export default function TableSessionDetailScreen() {
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={`${acknowledgeLabel(group.count)} ${info.label}`}
+                      disabled={acting}
+                      accessibilityState={{ disabled: acting, busy: acting }}
                       onPress={() => doAcknowledge(group)}
-                      style={({ pressed }) => [styles.reqAck, pressed && styles.pressed]}
+                      style={({ pressed }) => [styles.reqAck, pressed && styles.pressed, acting && styles.locked]}
                     >
-                      <Ionicons name="checkmark" size={18} color={colors.primaryForeground} />
+                      {acting ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Ionicons name="checkmark" size={18} color={colors.primaryForeground} />}
                       <Text style={styles.reqAckText}>{acknowledgeLabel(group.count)}</Text>
                     </Pressable>
                   ) : null}
@@ -489,7 +503,9 @@ export default function TableSessionDetailScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Bill presented"
-            style={({ pressed }) => [styles.tip, pressed && styles.pressed]}
+            disabled={acting}
+            accessibilityState={{ disabled: acting, busy: acting }}
+            style={({ pressed }) => [styles.tip, pressed && styles.pressed, acting && styles.locked]}
             onPress={() => {
               if (state.accessToken) void act(() => presentTableSessionBill(state.accessToken as string, session.id));
             }}
@@ -590,7 +606,7 @@ export default function TableSessionDetailScreen() {
               onChangeText={setSnoozeNote}
               multiline
             />
-            <Button loading={snoozing} disabled={!snoozeNote.trim()} onPress={doSnooze}>
+            <Button loading={snoozing} disabled={!snoozeNote.trim() || acting} onPress={doSnooze}>
               Snooze
             </Button>
             <Button variant="outline" style={styles.cancelButton} onPress={() => setSnoozeOpen(false)}>
@@ -756,6 +772,7 @@ const styles = themedStyles(() => StyleSheet.create({
     gap: spacing.sm,
     marginTop: spacing.xs,
   },
+  locked: { opacity: 0.6 },
   notClocked: {
     flexDirection: "row",
     alignItems: "center",

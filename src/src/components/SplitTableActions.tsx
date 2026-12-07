@@ -52,6 +52,7 @@ export function SplitTableActions({
   }, [dialog, token, session.siteId, split]);
 
   const run = async (fn: () => Promise<void>) => {
+    if (busy) return;
     setBusy(true);
     try {
       await fn();

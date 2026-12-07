@@ -27,6 +27,7 @@ export function SplitRequestsCard({
   const [busy, setBusy] = useState<string | null>(null);
 
   const answer = async (id: string, accept: boolean) => {
+    if (busy) return;
     setBusy(id);
     try {
       await decideTableSplitRequest(token, id, accept);
@@ -50,10 +51,10 @@ export function SplitRequestsCard({
             </Text>
           </View>
           <View style={styles.row}>
-            <Button style={{ flex: 1 }} loading={busy === request.id} onPress={() => void answer(request.id, true)}>
+            <Button style={{ flex: 1 }} loading={busy === request.id} disabled={busy !== null} onPress={() => void answer(request.id, true)}>
               Accept
             </Button>
-            <Button style={{ flex: 1 }} variant="outline" disabled={busy === request.id} onPress={() => void answer(request.id, false)}>
+            <Button style={{ flex: 1 }} variant="outline" disabled={busy !== null} onPress={() => void answer(request.id, false)}>
               Decline
             </Button>
           </View>

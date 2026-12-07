@@ -19,6 +19,7 @@ import { useGamesOn } from "@/features/games";
 import { useMaintenanceOn } from "@/features/maintenance";
 import { useScheduleOn } from "@/features/schedule";
 import { ActionTiles } from "@/components/ActionTiles";
+import { useHomeSummary } from "@/features/useHomeSummary";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TaskRow } from "@/components/TaskRow";
 import { useSmartClean } from "@/features/store";
@@ -44,6 +45,10 @@ import { CardDecoration } from "@/components/CardDecoration";
 export default function SuperviseHome() {
   useThemeVersion(); // re-render with the new colours when the theme changes
   const { state, currentUser } = useSmartClean();
+  // The Tables tile: how many tables are open and need someone (the same figures as the managers' "Tables now"
+  // card), opening the floor where each can be closed.
+  const tablesOn = Boolean(state.tenant?.tableServiceEnabled);
+  const tables = useHomeSummary(tablesOn ? ["tables_now"] : []).state.data.tables;
   const canOpenStock = useCanOpenStock();
   const wayfindingOn = useHasModule("wayfinding");
   const hasAttendance = useHasModule("attendance");
@@ -182,7 +187,20 @@ export default function SuperviseHome() {
 
       <ActionTiles
         items={[
-          { key: "board", label: "Task board", icon: <Ionicons name="albums-outline" size={20} color={colors.primary} />, onPress: () => router.push("/kanban") },
+          { key: "board", label: "Task board", icon: <Ionicons name="albums-outline" size={20} color={colors.primary} />, onPress: () => router.push("/kanban"), pinned: true },
+          ...(tablesOn
+            ? [
+                {
+                  key: "tables",
+                  label: "Tables",
+                  icon: <Ionicons name="restaurant-outline" size={20} color={colors.primary} />,
+                  onPress: () => router.push("/tables-floor" as never),
+                  pinned: true,
+                  badge: tables?.open || undefined,
+                  hint: tables?.atRisk ? `${tables.atRisk} at risk` : tables?.open ? "open now" : "none open",
+                },
+              ]
+            : []),
           { key: "report", label: "Reports", icon: <Ionicons name="document-text-outline" size={20} color={colors.primary} />, onPress: () => router.push("/my-reports" as never) },
           { key: "overtime", label: "Overtime", icon: <Ionicons name="time-outline" size={20} color={colors.primary} />, onPress: () => router.push("/overtime" as never) },
           ...(scheduleOn

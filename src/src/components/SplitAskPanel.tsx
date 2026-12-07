@@ -58,6 +58,7 @@ export function SplitAskPanel({
   }, [phase, request, onAccepted]);
 
   const run = async (fn: () => Promise<TableSplitRequestRecord>) => {
+    if (busy) return;
     setBusy(true);
     try {
       setRequest(await fn());
