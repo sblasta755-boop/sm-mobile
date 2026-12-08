@@ -3,6 +3,7 @@ import { Pressable, StyleSheet, Switch, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "@/components/Screen";
 import { Card } from "@/components/Card";
+import { LinkedWatches } from "@/components/LinkedWatches";
 import { appAlert } from "@/components/Dialog";
 import { toUserRecord, updateUser } from "@/api/client";
 import { useLeaveOn } from "@/features/leave";
@@ -90,6 +91,8 @@ export default function NotificationSettingsScreen() {
           />
         </View>
       </Card>
+
+      {state.accessToken ? <LinkedWatches token={state.accessToken} /> : null}
 
       <Text style={styles.section}>Where you get notifications</Text>
       <Card style={styles.card}>

@@ -68,7 +68,8 @@
     "react-native-svg": "^15.13.0",
     "react-native-web": "^0.21.0",
     "react-native-webview": "13.15.0",
-    "room-scan": "file:./modules/room-scan"
+    "room-scan": "file:./modules/room-scan",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@expo/ngrok": "^4.1.3",

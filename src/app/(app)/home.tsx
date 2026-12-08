@@ -17,6 +17,7 @@ import { CardDecoration } from "@/components/CardDecoration";
 import { Button } from "@/components/Button";
 import { useMyProgress } from "@/components/ProgressCard";
 import { useUpcomingBooking } from "@/components/UpcomingBookingCard";
+import { PrepLink } from "@/components/PrepLink";
 import { TodayCard } from "@/components/TodayCard";
 import { ActionTiles } from "@/components/ActionTiles";
 import { ActiveFiltersBar } from "@/components/ActiveFiltersBar";
@@ -91,6 +92,7 @@ export default function HomeScreen() {
   const maintenanceOn = useMaintenanceOn();
   // Opt-in module: only once bootstrap says it is on (useHasModule would fail open).
   const verificationOn = useModules().has("verification");
+  const labelsOn = useModules().has("labels");
   const maintenancePayments = useMaintenancePayments();
   const nextBooking = useUpcomingBooking();
   const progress = useMyProgress();
@@ -377,6 +379,8 @@ export default function HomeScreen() {
         </Pressable>
       )}
 
+      <PrepLink />
+
       <TodayCard
         done={done}
         total={myTasks.length}
@@ -406,6 +410,7 @@ export default function HomeScreen() {
           noticesUnread,
           maintenance: maintenanceOn,
           verification: verificationOn,
+          labels: labelsOn,
           maintenancePayments,
           progress: !!progress,
           games: gamesOn,

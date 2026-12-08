@@ -1,0 +1,39 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'za.co.smartclean.modules'
+version = '1.0.0'
+
+// Brother's library is not in the repository (see ../libs/README.md). With it the real driver is compiled;
+// without it a stand-in that reports "not available", so the app always builds.
+def brotherLibs = file("../libs")
+def hasBrother = new File(brotherLibs, "BrotherPrintLibrary.aar").exists()
+
+android {
+  namespace "expo.modules.labelprinter"
+  defaultConfig {
+    minSdkVersion 24
+    versionCode 1
+    versionName "1.0.0"
+  }
+  sourceSets {
+    main {
+      java.srcDirs += hasBrother ? 'src/brother/java' : 'src/nobrother/java'
+    }
+  }
+}
+
+if (hasBrother) {
+  repositories {
+    flatDir { dirs brotherLibs }
+  }
+}
+
+dependencies {
+  implementation "androidx.core:core-ktx:1.13.1"
+  if (hasBrother) {
+    implementation(name: 'BrotherPrintLibrary', ext: 'aar')
+  }
+}

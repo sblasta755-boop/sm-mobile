@@ -88,7 +88,9 @@
         }
       ],
       "expo-font",
-      "./modules/room-scan/app.plugin.js"
+      "./modules/room-scan/app.plugin.js",
+      "./modules/label-printer/app.plugin.js",
+      "./plugins/with-wear-app.js"
     ],
     "experiments": {
       "typedRoutes": true

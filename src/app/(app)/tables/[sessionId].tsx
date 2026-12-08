@@ -327,7 +327,13 @@ export default function TableSessionDetailScreen() {
       </FadeIn>
 
       {!isManagement && !ended && (session.splitRequests?.length ?? 0) > 0 && state.accessToken ? (
-        <SplitRequestsCard token={state.accessToken} requests={session.splitRequests ?? []} onDecided={() => void load()} />
+        <SplitRequestsCard
+          token={state.accessToken}
+          requests={session.splitRequests ?? []}
+          section={session.section}
+          onDecided={() => void load()}
+          onHandedOver={() => router.replace("/tables")}
+        />
       ) : null}
 
       {notClockedIn && !isManagement ? (

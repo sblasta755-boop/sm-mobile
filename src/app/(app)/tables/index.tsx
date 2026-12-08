@@ -10,6 +10,7 @@ import { attendTableSession, claimTableSession, getPendingTableOrders, listTable
 import { elapsedLabel, riskLabel, sortByRisk, startedLabel } from "@/features/tableRisk";
 import { splitBlockedMessage } from "@/features/tableSplit";
 import { SplitPartsPicker } from "@/components/SplitPartsPicker";
+import { WaitingTables } from "@/components/WaitingTables";
 import type { SplitPart } from "@/features/splitRequests";
 import type { PendingTableOrder, TableSession } from "@/types/smartclean";
 import { colors, radius, shadows, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
@@ -41,7 +42,7 @@ export default function TablesScreen() {
   const [claimCode, setClaimCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   // A typed code that hit a table split into parts: choose a part.
-  const [parts, setParts] = useState<{ value: string; sections: SplitPart[]; canAsk: boolean } | null>(null);
+  const [parts, setParts] = useState<{ value: string; sections: SplitPart[] } | null>(null);
   const [waitingOrders, setWaitingOrders] = useState<PendingTableOrder[]>([]);
 
   const load = useCallback(async () => {
@@ -88,7 +89,7 @@ export default function TablesScreen() {
         if (result.blocked) {
           setError(result.sections?.length ? splitBlockedMessage(result.sections) : (result.blockedReason ?? "This table is occupied"));
           if (result.sections?.length) {
-            setParts({ value: value.trim().toUpperCase(), sections: result.sections, canAsk: result.splitRequestable === true });
+            setParts({ value: value.trim().toUpperCase(), sections: result.sections });
           }
           return;
         }
@@ -165,13 +166,13 @@ export default function TablesScreen() {
           </View>
         </LinearGradient>
       </Pressable>
+      {state.accessToken ? <WaitingTables token={state.accessToken} /> : null}
       {error && <Text style={styles.errorText}>{error}</Text>}
       {parts && state.accessToken ? (
         <SplitPartsPicker
           token={state.accessToken}
           value={parts.value}
           parts={parts.sections}
-          canAsk={parts.canAsk}
           onOpen={(sessionId) => router.push({ pathname: "/tables/[sessionId]", params: { sessionId } })}
         />
       ) : null}

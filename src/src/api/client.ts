@@ -6,6 +6,16 @@ import type { TableOverview } from "@/features/tableFloor";
 import type { TableSplitRequestRecord } from "@/types/smartclean";
 import type { VerificationStep, buildAnswers as buildVerificationAnswers } from "@/domain/verification";
 import type {
+  LabelDraft,
+  LabelPreview,
+  LabelPrintRecord,
+  LabelPrintResult,
+  LabelProduct,
+  LabelProductInput,
+  LabelTemplate,
+  LabelTemplateInput,
+} from "@/domain/labels";
+import type {
   AirbnbTurnover,
   Asset,
   CorrectiveAction,
@@ -42,6 +52,7 @@ import type {
   TableSession,
   TableResolve,
   PendingTableOrder,
+  AddItemsMenu, PrepState, PrepTicket,
   TableOrder,
   TableOrderLineDecision,
   TableSessionOrders,
@@ -1089,6 +1100,52 @@ export function listTableSessions(accessToken: string, activeOnly = false) {
   );
 }
 
+/** A table a guest is asking from that no waiter has claimed. */
+export interface WaitingTable {
+  locationId: string;
+  name: string;
+  since: string;
+  kinds: string[];
+  respondingByName: string | null;
+  mine: boolean;
+}
+
+export function listWaitingTables(accessToken: string) {
+  return request<WaitingTable[]>("/table-sessions/waiting", {}, accessToken);
+}
+
+/** "I'm going": tells the others. Claiming still needs the table's QR. */
+export function goingToTable(accessToken: string, locationId: string) {
+  return request<{ outcome: string; message: string }>(
+    `/table-sessions/waiting/${encodeURIComponent(locationId)}/going`,
+    { method: "POST" },
+    accessToken,
+  );
+}
+
+export interface LinkedWatch {
+  id: string;
+  name: string;
+  linkedAt: string;
+  lastSeenAt: string | null;
+}
+
+export function listWatches(accessToken: string) {
+  return request<LinkedWatch[]>("/wearables/devices", {}, accessToken);
+}
+
+export function linkWatch(accessToken: string, code: string) {
+  return request<{ linked: boolean; name: string }>(
+    "/wearables/link/approve",
+    { method: "POST", body: JSON.stringify({ code }) },
+    accessToken,
+  );
+}
+
+export function removeWatch(accessToken: string, id: string) {
+  return request<{ removed: boolean }>(`/wearables/devices/${encodeURIComponent(id)}`, { method: "DELETE" }, accessToken);
+}
+
 /** The tables this waiter served in a period, each with its full timeline (newest first). */
 export function getMyTableHistory(
   accessToken: string,
@@ -1245,6 +1302,26 @@ export function getSessionOrders(accessToken: string, sessionId: string) {
     {},
     accessToken,
   );
+}
+
+export function getPrepOrders(accessToken: string) {
+  return request<PrepState>("/table-service/prep", {}, accessToken);
+}
+
+export function markPrepReady(accessToken: string, ticketId: string) {
+  return request<PrepTicket>(`/table-service/prep/${ticketId}/ready`, { method: "POST" }, accessToken);
+}
+
+export function getAddItemsMenu(accessToken: string, sessionId: string) {
+  return request<AddItemsMenu>(`/table-service/sessions/${sessionId}/add-items`, {}, accessToken);
+}
+
+export function addTableItems(
+  accessToken: string,
+  sessionId: string,
+  body: { clientToken: string; lines: { itemId: string; qty: number; optionIds: string[]; note?: string }[]; guestId?: string },
+) {
+  return request<TableOrder>(`/table-service/sessions/${sessionId}/orders`, { method: "POST", body: JSON.stringify(body) }, accessToken);
 }
 
 export function decideTableOrder(
@@ -1732,10 +1809,11 @@ export function registerPushToken(
   accessToken: string,
   token: string,
   platform: string,
+  capabilities: string[] = [],
 ) {
   return request<{ registered: boolean }>(
     "/push-tokens",
-    { method: "POST", body: JSON.stringify({ token, platform }) },
+    { method: "POST", body: JSON.stringify({ token, platform, capabilities }) },
     accessToken,
   );
 }
@@ -3073,6 +3151,8 @@ export type MyProgress =
       siteName: string;
       rank: number | null;
       of: number;
+      roleLabel: string;
+      ways: { label: string; help: string; points: number; upTo: boolean }[];
       streak: number;
       longestStreak: number;
       badges: GamificationBadge[];
@@ -3088,6 +3168,39 @@ export type MyProgress =
 export function getMyProgress(accessToken: string, period: GamificationPeriod) {
   return request<MyProgress>(
     `/gamification/me?period=${period}`,
+    {},
+    accessToken,
+  );
+}
+
+export interface LeaderboardEntry {
+  userId: string;
+  name: string;
+  role: string;
+  roleLabel: string;
+  /** Position among people in the same role. */
+  rank: number | null;
+  everyoneScore: number;
+  everyoneRank: number | null;
+  streak: number;
+  points: number;
+  breakdown: PointsBreakdownLine[];
+}
+
+export type Leaderboard =
+  | { enabled: false; siteId: string; siteName: string }
+  | {
+      enabled: true;
+      siteId: string;
+      siteName: string;
+      roles: { key: string; label: string }[];
+      entries: LeaderboardEntry[];
+    };
+
+/** Supervisors and managers only: the named leaderboard for one site. */
+export function getLeaderboard(accessToken: string, siteId: string, period: GamificationPeriod) {
+  return request<Leaderboard>(
+    `/gamification/leaderboard?siteId=${encodeURIComponent(siteId)}&period=${period}`,
     {},
     accessToken,
   );
@@ -5497,3 +5610,45 @@ export const savePlatformLoginSettings = (t: string, retentionDays: number) =>
     { method: "PUT", body: JSON.stringify({ retentionDays }) },
     t,
   );
+
+// ---- Label printing ----
+
+const labelSiteQuery = (siteId: string | null) => (siteId ? `?siteId=${encodeURIComponent(siteId)}` : "");
+
+export const listLabelTemplates = (token: string, siteId: string | null = null) =>
+  request<LabelTemplate[]>(`/labels/templates${labelSiteQuery(siteId)}`, {}, token);
+
+export const saveLabelTemplate = (token: string, input: LabelTemplateInput, id?: string) =>
+  request<LabelTemplate>(
+    id ? `/labels/templates/${encodeURIComponent(id)}` : "/labels/templates",
+    { method: id ? "PUT" : "POST", body: JSON.stringify(input) },
+    token,
+  );
+
+export const deleteLabelTemplate = (token: string, id: string) =>
+  request<void>(`/labels/templates/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+
+export const listLabelProducts = (token: string, siteId: string | null = null) =>
+  request<LabelProduct[]>(`/labels/products${labelSiteQuery(siteId)}`, {}, token);
+
+export const saveLabelProduct = (token: string, input: LabelProductInput, id?: string) =>
+  request<LabelProduct>(
+    id ? `/labels/products/${encodeURIComponent(id)}` : "/labels/products",
+    { method: id ? "PUT" : "POST", body: JSON.stringify(input) },
+    token,
+  );
+
+export const deleteLabelProduct = (token: string, id: string) =>
+  request<void>(`/labels/products/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+
+export const previewLabel = (token: string, draft: LabelDraft) =>
+  request<LabelPreview>("/labels/preview", { method: "POST", body: JSON.stringify(draft) }, token);
+
+export const printLabel = (token: string, input: LabelDraft & { copies: number; requestId: string }) =>
+  request<LabelPrintResult>("/labels/prints", { method: "POST", body: JSON.stringify(input) }, token);
+
+export const listLabelPrints = (token: string, search = "") =>
+  request<LabelPrintRecord[]>(`/labels/prints?search=${encodeURIComponent(search)}`, {}, token);
+
+export const getLabelPrint = (token: string, id: string) =>
+  request<LabelPrintResult>(`/labels/prints/${encodeURIComponent(id)}`, {}, token);

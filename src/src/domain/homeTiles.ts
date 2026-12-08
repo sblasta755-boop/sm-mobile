@@ -14,6 +14,7 @@ export type HomeTileKey =
   | "noticeboard"
   | "maintenance"
   | "verification"
+  | "labels"
   | "progress"
   | "games";
 
@@ -53,6 +54,8 @@ export interface HomeTileInput {
   maintenancePayments?: number;
   /** The Order verification module is on: run a photo and scan check on an order. */
   verification?: boolean;
+  /** The Label printing module is on. */
+  labels?: boolean;
   /** Gamification is on for this person. */
   progress: boolean;
   /** The Games module is on: see games and the leaderboard, run them where allowed. */
@@ -160,6 +163,15 @@ export function homeTiles(input: HomeTileInput): HomeTile[] {
       icon: "scan-outline",
       action: { kind: "route", path: "/verification" },
       hint: "Photos and scans",
+    });
+  }
+  if (input.labels) {
+    tiles.push({
+      key: "labels",
+      label: "Print labels",
+      icon: "pricetag-outline",
+      action: { kind: "route", path: "/labels" },
+      hint: "Prep and use-by",
     });
   }
   if (input.progress) {

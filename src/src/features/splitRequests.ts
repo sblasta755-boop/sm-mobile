@@ -13,8 +13,11 @@ export function phaseOf(request: Pick<TableSplitRequestRecord, "status"> | null)
 }
 
 /** The line shown while waiting and after the answer. */
-export function splitAskMessage(phase: SplitAskPhase, servedBy?: string | null): string {
+export function splitAskMessage(phase: SplitAskPhase, servedBy?: string | null, section?: string | null): string {
   const who = servedBy ?? "The waiter";
+  // Asking for one part of a split table. Once accepted the part is the asker's, so nobody else is named.
+  if (section && phase === "accepted") return `Part ${section} is yours.`;
+  if (section && phase === "declined") return `You can't take part ${section}. Choose a different part.`;
   switch (phase) {
     case "waiting":
       return `Waiting for ${who} to answer. They have been notified.`;
@@ -40,16 +43,19 @@ export interface SplitPart {
   servedByName?: string | null;
   mine: boolean;
   sessionId: string;
+  /** Nobody is using this part yet, so it can be asked for. */
+  requestable?: boolean;
 }
 
 /** "Part A - Sblasta855", "Part B - yours". */
 export const partRowLabel = (part: SplitPart) =>
   `Part ${part.label} - ${part.mine ? "yours" : (part.servedByName ?? "another waiter")}`;
 
-/** Shown instead of the ask buttons when the table already has as many parts as it can. */
-export const FULL_MESSAGE =
-  "This table already has the most parts it can be split into. Ask a waiter to hand you a part.";
+/** Shown when every part somebody else serves is already in use. */
+export const NONE_FREE_MESSAGE = "Every part is in use. Ask a waiter to add a part, then scan again.";
 
-/** The button that asks one part's waiter to share the table. */
-export const askPartLabel = (part: SplitPart) =>
-  part.servedByName ? `Ask ${part.servedByName} to share part ${part.label}` : `Ask to share part ${part.label}`;
+export const noPartFree = (parts: SplitPart[]) => parts.some((p) => !p.mine) && !parts.some((p) => !p.mine && p.requestable);
+
+/** The button that asks one part's waiter for it. */
+export const askPartLabel = (part: Pick<SplitPart, "label"> & Partial<SplitPart>) =>
+  part.servedByName ? `Ask ${part.servedByName} for part ${part.label}` : `Ask for part ${part.label}`;

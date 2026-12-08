@@ -1,0 +1,9 @@
+{
+  "name": "label-printer",
+  "version": "1.0.0",
+  "description": "Local Expo Module that prints a label image to a Brother QL printer over USB (Android). Needs Brother's SDK in libs/, see libs/README.md.",
+  "main": "index.ts",
+  "types": "index.ts",
+  "scripts": {},
+  "license": "UNLICENSED"
+}

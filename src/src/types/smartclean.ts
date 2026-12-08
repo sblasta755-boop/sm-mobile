@@ -1084,7 +1084,7 @@ export interface TableSessionClaimResult {
   takeoverOffered?: boolean;
   staleSignal?: string;
   /** A split table with no part chosen: each part, who serves it and whether it is yours. */
-  sections?: { label: string; servedByName?: string | null; mine: boolean; sessionId: string }[] | null;
+  sections?: { label: string; servedByName?: string | null; mine: boolean; sessionId: string; requestable?: boolean }[] | null;
   /** Blocked by another waiter's table that can be split: ask them to share it. */
   splitRequestable?: boolean;
   /** The part the blocked answer is about, passed back when asking. */
@@ -1137,7 +1137,54 @@ export interface TableOrder {
   guestName?: string | null;
   placedAt: string;
   declineReason?: string | null;
+  /** A waiter added it themselves, straight onto the bill. */
+  addedByStaff?: boolean;
   lines: TableOrderLine[];
+  /** Staff view, at a site with order stations: where it was sent and how far each is. */
+  stations?: { name: string; status: "waiting" | "ready" }[];
+  /** Confirmed items no station takes. */
+  unsent?: number;
+}
+
+/** One station's share of a confirmed order. */
+export interface PrepTicket {
+  id: string;
+  stationId: string;
+  stationName: string;
+  siteName: string;
+  orderNumber: number;
+  tableName: string;
+  waiterName?: string | null;
+  note?: string | null;
+  status: "waiting" | "ready";
+  sentAt: string;
+  /** This person receives for the station, so may mark it ready. */
+  canAct: boolean;
+  lines: { id: string; name: string; qty: number; removed: boolean; options: string[]; note?: string | null }[];
+}
+
+export interface PrepState {
+  stations: { id: string; name: string; siteName: string; canAct: boolean }[];
+  tickets: PrepTicket[];
+}
+
+/** What a waiter can add to the table they serve: the menu as it stands now, and who in a party it could be for. */
+export interface AddItemsMenu {
+  money: { currency: string };
+  categories: { id: string; name: string; section?: string | null }[];
+  items: {
+    id: string;
+    categoryId: string;
+    name: string;
+    description?: string | null;
+    priceMinor: number;
+    isAvailable: boolean;
+    scheduleOpen?: boolean;
+    scheduleLabel?: string | null;
+    options: { name: string; required?: boolean; max?: number; choices: { id?: string | null; name: string; priceMinor: number }[] }[];
+  }[];
+  guests: { id: string; name: string }[];
+  maxQty: number;
 }
 
 export interface TableLiveBill {
@@ -1155,6 +1202,8 @@ export interface TableSessionOrders {
   orders: TableOrder[];
   bill: TableLiveBill | null;
   canOrder: boolean;
+  /** This site lets the serving waiter add items. */
+  canAddItems?: boolean;
 }
 
 export interface PendingTableOrder {

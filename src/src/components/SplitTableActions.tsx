@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Button } from "@/components/Button";
 import { appAlert } from "@/components/Dialog";
 import { getTableColleagues, handOverTableSession, mergeTableSession, splitTableSession } from "@/api/client";
+import { fuzzyFilter } from "@/domain/fuzzySearch";
 import { actionErrorMessage } from "@/features/tableActions";
 import { PART_COUNTS } from "@/features/tableSplit";
 import type { TableSession } from "@/types/smartclean";
@@ -36,13 +37,18 @@ export function SplitTableActions({
   const [colleagues, setColleagues] = useState<{ id: string; name: string | null }[] | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState("");
   const split = !!session.section;
+  const shown = colleagues && fuzzyFilter(colleagues, query, (c) => [c.name ?? c.id]);
+  // A colleague the search has hidden cannot be handed the table by accident.
+  const chosen = shown?.some((c) => c.id === pick) ? pick : null;
 
   useEffect(() => {
     if (dialog === "split") setParts(split ? 3 : 2);
     if (dialog !== "handover") return;
     setColleagues(null);
     setPick(null);
+    setQuery("");
     getTableColleagues(token, session.siteId)
       .then(setColleagues)
       .catch((e) => {
@@ -78,7 +84,7 @@ export function SplitTableActions({
 
   const sheet = (title: string, body: string | null, children: React.ReactNode, footer: React.ReactNode) => (
     <Modal visible transparent animationType="slide" onRequestClose={() => setDialog(null)}>
-      <View style={styles.backdrop}>
+      <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <Pressable style={styles.scrim} accessibilityLabel="Close" onPress={() => setDialog(null)} />
         <View style={[styles.sheet, { paddingBottom: spacing.lg + insets.bottom }]}>
           <View style={styles.grabber} />
@@ -94,7 +100,7 @@ export function SplitTableActions({
             </View>
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     </Modal>
   );
 
@@ -149,26 +155,45 @@ export function SplitTableActions({
             <View style={{ gap: spacing.sm }} accessibilityRole="radiogroup">
               {colleagues === null ? <ActivityIndicator color={colors.primary} /> : null}
               {colleagues?.length === 0 ? <Text style={styles.empty}>Nobody else is clocked in at this site.</Text> : null}
-              {colleagues?.map((c) => (
-                <Pressable
-                  key={c.id}
-                  accessibilityRole="radio"
-                  accessibilityState={{ checked: pick === c.id }}
-                  accessibilityLabel={c.name ?? c.id}
-                  onPress={() => setPick(c.id)}
-                  style={[styles.person, pick === c.id && styles.personOn]}
-                >
-                  <Text style={styles.personText}>{c.name ?? c.id}</Text>
-                  {pick === c.id ? <Ionicons name="checkmark" size={18} color={colors.primary} /> : null}
-                </Pressable>
-              ))}
+              {colleagues?.length ? (
+                <View style={styles.search}>
+                  <Ionicons name="search-outline" size={18} color={colors.mutedForeground} />
+                  <TextInput
+                    style={styles.searchInput}
+                    accessibilityLabel="Search colleagues"
+                    placeholder="Search by name"
+                    placeholderTextColor={colors.mutedForeground}
+                    value={query}
+                    onChangeText={setQuery}
+                    autoCorrect={false}
+                    returnKeyType="search"
+                  />
+                </View>
+              ) : null}
+              {colleagues?.length && shown?.length === 0 ? <Text style={styles.empty}>No colleague matches that name.</Text> : null}
+              {/* Grows with the names up to a limit, then scrolls, so the buttons stay in reach. */}
+              <ScrollView style={styles.people} contentContainerStyle={{ gap: spacing.sm }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                {shown?.map((c) => (
+                  <Pressable
+                    key={c.id}
+                    accessibilityRole="radio"
+                    accessibilityState={{ checked: pick === c.id }}
+                    accessibilityLabel={c.name ?? c.id}
+                    onPress={() => setPick(c.id)}
+                    style={[styles.person, pick === c.id && styles.personOn]}
+                  >
+                    <Text style={styles.personText}>{c.name ?? c.id}</Text>
+                    {pick === c.id ? <Ionicons name="checkmark" size={18} color={colors.primary} /> : null}
+                  </Pressable>
+                ))}
+              </ScrollView>
             </View>,
             <Button
               loading={busy}
-              disabled={!pick}
+              disabled={!chosen}
               onPress={() =>
                 void run(async () => {
-                  await handOverTableSession(token, session.id, pick as string);
+                  await handOverTableSession(token, session.id, chosen as string);
                   onHandedOver();
                 })
               }
@@ -241,6 +266,9 @@ const styles = themedStyles(() =>
     countText: { fontSize: typography.h1, fontWeight: "800", color: colors.foreground },
     countTextOn: { color: colors.primary },
     empty: { fontSize: typography.small, color: colors.mutedForeground, textAlign: "center", padding: spacing.md },
+    search: { minHeight: 44, flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.input, backgroundColor: colors.background },
+    searchInput: { flex: 1, fontSize: typography.body, color: colors.foreground, paddingVertical: spacing.sm },
+    people: { maxHeight: 256 },
     person: { minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: spacing.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border },
     personOn: { borderColor: colors.primary, backgroundColor: `${colors.primary}0F` },
     personText: { fontSize: typography.small, fontWeight: "600", color: colors.foreground },

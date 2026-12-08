@@ -24,6 +24,7 @@ export function useManagerOverviewData() {
   const leaveOn = useLeaveOn();
   const noticeboardOn = useNoticeboardOn();
   const wayfindingOn = useHasModule("wayfinding");
+  const labelsOn = useHasModule("labels");
   const layoutOn = useHasModule("site_layout");
 
   // org_admin and operations_manager are tenant-wide and carry no siteIds; they legitimately see every site.
@@ -64,6 +65,7 @@ export function useManagerOverviewData() {
     ...(noticeboardOn ? [{ key: "noticeboard", label: "Noticeboard", icon: "megaphone-outline" as Glyph, to: "/noticeboard" }] : []),
     ...(leaveOn ? [{ key: "leave", label: "Leave", icon: "airplane-outline" as Glyph, to: "/leave" }] : []),
     ...(canOpenStock ? [{ key: "stock", label: "Stock", icon: "cube-outline" as Glyph, to: "/stock" }] : []),
+    ...(labelsOn ? [{ key: "labels", label: "Print labels", icon: "pricetag-outline" as Glyph, to: "/labels" }] : []),
     ...(wayfindingOn
       ? [
           { key: "signs", label: "Wayfinding signs", icon: "compass-outline" as Glyph, to: "/install-beacon" },

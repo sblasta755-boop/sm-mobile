@@ -193,7 +193,7 @@ jobs:
           # instead of hanging, and try the whole build up to three times; files
           # already downloaded are kept between attempts.
           for attempt in 1 2 3; do
-            if ./gradlew assembleRelease \
+            if ./gradlew :app:assembleRelease \
               --init-script "$GITHUB_WORKSPACE/src/scripts/android-signing.init.gradle" \
               -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1g" \
               -Dorg.gradle.internal.http.connectionTimeout=60000 \
@@ -237,6 +237,31 @@ jobs:
           name: soma360-release-${{ github.run_number }}
           path: src/${{ steps.apk.outputs.name }}
           if-no-files-found: error
+          retention-days: 30
+
+      # The Wear OS app (targets/wear). Installed on watches by hand (adb), so it is only an artifact here, and a
+      # problem with it never holds back the phone app.
+      - name: Build watch APK
+        id: wear
+        continue-on-error: true
+        working-directory: src/android
+        run: |
+          ./gradlew :wear:assembleRelease \
+            --init-script "$GITHUB_WORKSPACE/src/scripts/android-signing.init.gradle" \
+            --no-daemon
+          cp wear/build/outputs/apk/release/wear-release.apk "../soma360-watch-${TAG}-build${{ github.run_number }}.apk"
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_VERSION_CODE: ${{ github.run_number }}
+
+      - name: Upload watch APK
+        if: ${{ steps.wear.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: soma360-watch-${{ github.run_number }}
+          path: src/soma360-watch-*.apk
           retention-days: 30
 
       - name: Publish release (gives the email a download link)

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { AccessibilityInfo, Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import Svg, { Path } from "react-native-svg";
+import { AddItemsSheet } from "@/components/AddItemsSheet";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { appAlert } from "@/components/Dialog";
@@ -32,7 +33,7 @@ interface Draft {
   decisions: Record<string, { accept: boolean; qty: number; reason: string }>;
 }
 
-/** The table's guest orders (accept, trim or decline) and its bill so far. */
+/** The table's orders (accept, trim or decline, and add items) and its bill so far. */
 export function WaiterOrders({ sessionId, ended, readOnly = false, tableName }: { sessionId: string; ended: boolean; /** Management looking at the table: orders are shown, not actioned. */ readOnly?: boolean; tableName?: string }) {
   const locked = ended || readOnly;
   useThemeVersion();
@@ -42,6 +43,7 @@ export function WaiterOrders({ sessionId, ended, readOnly = false, tableName }: 
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [declining, setDeclining] = useState<TableOrder | null>(null);
+  const [adding, setAdding] = useState(false);
   const [reason, setReason] = useState("");
 
   const load = useCallback(async () => {
@@ -95,9 +97,30 @@ export function WaiterOrders({ sessionId, ended, readOnly = false, tableName }: 
 
   return (
     <>
+      {data.canAddItems && !locked && token ? (
+        <>
+          <Button
+            variant="outline"
+            style={{ marginBottom: spacing.md }}
+            icon={<Ionicons name="add" size={18} color={colors.foreground} />}
+            onPress={() => setAdding(true)}
+          >
+            Add items
+          </Button>
+          <AddItemsSheet
+            token={token}
+            sessionId={sessionId}
+            tableName={tableName}
+            money={money}
+            visible={adding}
+            onClose={() => setAdding(false)}
+            onAdded={() => void load()}
+          />
+        </>
+      ) : null}
       {data.orders.length > 0 && (
         <View style={styles.panel}>
-          <Text style={styles.label}>Guest orders</Text>
+          <Text style={styles.label}>Orders</Text>
           {[...data.orders].reverse().map((order) => {
             const waiting = order.status === "awaiting_confirmation";
             const declined = order.status === "declined" || order.status === "cancelled";
@@ -111,7 +134,12 @@ export function WaiterOrders({ sessionId, ended, readOnly = false, tableName }: 
                 <View style={styles.row}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.orderTitle}>Order {order.number}</Text>
-                    {order.guestName ? <Text style={styles.hint}>by {order.guestName}</Text> : null}
+                    {order.addedByStaff ? <Text style={styles.hint}>Added by waiter</Text> : null}
+                    {order.guestName ? (
+                      <Text style={styles.hint}>
+                        {order.addedByStaff ? "for" : "by"} {order.guestName}
+                      </Text>
+                    ) : null}
                   </View>
                   <View style={[styles.pill, { backgroundColor: tone.bg }]}>
                     <Text style={[styles.pillText, { color: tone.fg }]}>{STATUS_LABEL[order.status]}</Text>
@@ -146,7 +174,17 @@ export function WaiterOrders({ sessionId, ended, readOnly = false, tableName }: 
                     </View>
                   ))}
                 </View>
-                {order.note ? <Text style={styles.hint}>Guest note: {order.note}</Text> : null}
+                {(order.stations?.length ?? 0) > 0 || (order.unsent ?? 0) > 0 ? (
+                  <View>
+                    {order.stations?.map((s) => (
+                      <Text key={s.name} style={styles.hint}>
+                        {s.name}: {s.status === "ready" ? "Ready" : "Waiting"}
+                      </Text>
+                    ))}
+                    {(order.unsent ?? 0) > 0 ? <Text style={styles.hint}>{order.unsent} not sent to a station</Text> : null}
+                  </View>
+                ) : null}
+                {order.note ? <Text style={styles.hint}>{order.addedByStaff ? "Note" : "Guest note"}: {order.note}</Text> : null}
                 {waiting && !locked && (
                   <View style={styles.actions}>
                     <Button style={{ flex: 1 }} loading={busy} onPress={async () => { if (token) await run(() => decideTableOrder(token, order.id, { action: "accept_all" })); }}>

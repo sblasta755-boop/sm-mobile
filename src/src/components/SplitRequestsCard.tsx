@@ -16,12 +16,18 @@ import { colors, radius, spacing, typography, themedStyles, useThemeVersion } fr
 export function SplitRequestsCard({
   token,
   requests,
+  section,
   onDecided,
+  onHandedOver,
 }: {
   token: string;
   requests: NonNullable<TableSession["splitRequests"]>;
   /** After an answer: reload the table (an accept turns it into part A). */
   onDecided: () => void;
+  /** The part of a split table this screen is, if any. */
+  section?: string | null;
+  /** Accepting gave this part away: leave its screen. */
+  onHandedOver?: () => void;
 }) {
   useThemeVersion();
   const [busy, setBusy] = useState<string | null>(null);
@@ -29,13 +35,16 @@ export function SplitRequestsCard({
   const answer = async (id: string, accept: boolean) => {
     if (busy) return;
     setBusy(id);
+    let gaveAway = false;
     try {
       await decideTableSplitRequest(token, id, accept);
+      gaveAway = accept && !!section && !!onHandedOver;
     } catch (e) {
       appAlert("Could not do that", actionErrorMessage(e));
     } finally {
       setBusy(null);
-      onDecided();
+      if (gaveAway) onHandedOver?.();
+      else onDecided();
     }
   };
 
@@ -46,8 +55,10 @@ export function SplitRequestsCard({
           <View style={styles.row}>
             <Ionicons name="git-branch-outline" size={18} color={colors.primary} style={{ marginTop: 1 }} />
             <Text style={styles.text}>
-              <Text style={styles.bold}>{request.requesterName ?? "A waiter"}</Text> asks to share this table. If you accept, it is
-              split and they take a part.
+              <Text style={styles.bold}>{request.requesterName ?? "A waiter"}</Text>{" "}
+              {section
+                ? `asks to take part ${section}. If you accept, it moves to them.`
+                : "asks to share this table. If you accept, it is split and they take a part."}
             </Text>
           </View>
           <View style={styles.row}>

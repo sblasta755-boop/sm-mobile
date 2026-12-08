@@ -5,7 +5,7 @@ import { Button } from "@/components/Button";
 import { appAlert } from "@/components/Dialog";
 import { askToSplitTable, cancelTableSplitRequest, getTableSplitRequest } from "@/api/client";
 import { actionErrorMessage } from "@/features/tableActions";
-import { SPLIT_POLL_MS, phaseOf, splitAskLabel, splitAskMessage } from "@/features/splitRequests";
+import { SPLIT_POLL_MS, askPartLabel, phaseOf, splitAskLabel, splitAskMessage } from "@/features/splitRequests";
 import type { TableSplitRequestRecord } from "@/types/smartclean";
 import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
@@ -30,13 +30,16 @@ export function SplitAskPanel({
   servedBy?: string | null;
   /** The button's words, when it asks about one part of a split table. */
   askLabel?: string;
-  /** The new part's session id, once accepted. */
+  /** The session id of the part you were given, once accepted. */
   onAccepted: (sessionId: string) => void;
 }) {
   useThemeVersion();
   const [request, setRequest] = useState<TableSplitRequestRecord | null>(null);
   const [busy, setBusy] = useState(false);
   const phase = phaseOf(request);
+  // A part that was refused is not asked for again: choose another.
+  const refusedPart = !!section && phase === "declined";
+  const idleLabel = askLabel ?? (section ? askPartLabel({ label: section, servedByName: servedBy }) : splitAskLabel(servedBy));
   const opened = useRef(false);
 
   // While waiting, ask the server how it went; a push notification tells the waiter too, but must not be relied on.
@@ -69,20 +72,22 @@ export function SplitAskPanel({
     }
   };
 
-  const message = splitAskMessage(phase, request?.servedByName ?? servedBy);
+  const message = splitAskMessage(phase, request?.servedByName ?? servedBy, section);
   return (
     <View style={styles.panel} accessibilityLiveRegion="polite">
       {phase === "idle" || phase === "declined" || phase === "expired" || phase === "cancelled" ? (
         <>
           {phase !== "idle" ? <Text style={styles.text}>{message}</Text> : null}
-          <Button
-            loading={busy}
-            onPress={() => void run(() => askToSplitTable(token, { value, section }))}
-            icon={<Ionicons name="git-branch-outline" size={16} color={colors.primaryForeground} />}
-          >
-            {phase === "idle" ? (askLabel ?? splitAskLabel(servedBy)) : "Ask again"}
-          </Button>
-          {phase === "idle" && !askLabel ? <Text style={styles.hint}>Two parties at one table? The waiter can split it so you take one part.</Text> : null}
+          {!refusedPart ? (
+            <Button
+              loading={busy}
+              onPress={() => void run(() => askToSplitTable(token, { value, section }))}
+              icon={<Ionicons name="git-branch-outline" size={16} color={colors.primaryForeground} />}
+            >
+              {phase === "idle" ? idleLabel : "Ask again"}
+            </Button>
+          ) : null}
+          {phase === "idle" && !section ? <Text style={styles.hint}>Two parties at one table? The waiter can split it so you take one part.</Text> : null}
         </>
       ) : (
         <>

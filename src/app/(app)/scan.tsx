@@ -81,7 +81,7 @@ interface ScanResult {
   /** Blocked by another waiter's table that can be split: offers "Ask to split this table". */
   splitAsk?: { value: string; section?: string | null; servedBy?: string };
   /** A table split into parts where the waiter serves none (or several): choose a part. */
-  parts?: { value: string; sections: SplitPart[]; canAsk: boolean };
+  parts?: { value: string; sections: SplitPart[] };
   siteName?: string;
   /** The device's own confidence radius for the fix behind this scan -
    * see DeviceCoords.accuracy. Shown alongside a geofence rejection so
@@ -400,7 +400,7 @@ export default function ScanScreen() {
                     ? { value: code, section: claimResult.section, servedBy: claimResult.servedByName }
                     : undefined,
                 parts: claimResult.sections?.length
-                  ? { value: code, sections: claimResult.sections, canAsk: claimResult.splitRequestable === true }
+                  ? { value: code, sections: claimResult.sections }
                   : undefined,
               });
               return;
@@ -832,7 +832,6 @@ export default function ScanScreen() {
                   token={state.accessToken}
                   value={result.parts.value}
                   parts={result.parts.sections}
-                  canAsk={result.parts.canAsk}
                   onOpen={(sessionId) => router.replace({ pathname: "/tables/[sessionId]", params: { sessionId } })}
                 />
               ) : null}

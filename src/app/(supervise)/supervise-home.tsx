@@ -12,6 +12,8 @@ import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import { useMyProgress } from "@/components/ProgressCard";
 import { useUpcomingBooking } from "@/components/UpcomingBookingCard";
+import { PrepLink } from "@/components/PrepLink";
+import { LeaderboardLink } from "@/components/LeaderboardLink";
 import { TodayCard } from "@/components/TodayCard";
 import { useLeaveOn } from "@/features/leave";
 import { useNoticeboardOn, useNoticesUnread } from "@/features/noticeboard";
@@ -51,6 +53,7 @@ export default function SuperviseHome() {
   const tables = useHomeSummary(tablesOn ? ["tables_now"] : []).state.data.tables;
   const canOpenStock = useCanOpenStock();
   const wayfindingOn = useHasModule("wayfinding");
+  const labelsOn = useHasModule("labels");
   const hasAttendance = useHasModule("attendance");
   const canScanClock = useHasCapability("qr_attendance");
   const hasQr = useHasCapability("qr_codes");
@@ -117,6 +120,8 @@ export default function SuperviseHome() {
 
   return (
     <Screen title="Today">
+      <PrepLink />
+      <LeaderboardLink />
       <TodayCard showTasks={false} next={nextBooking} progress={progress} />
       <OnboardingShortcuts />
       {!noSites && hasAttendance && canScanClock && hasQr && (
@@ -220,6 +225,9 @@ export default function SuperviseHome() {
             : []),
           ...(maintenanceOn
             ? [{ key: "maintenance", label: "Maintenance", icon: <Ionicons name="construct-outline" size={20} color={colors.primary} />, onPress: () => router.push("/maintenance" as never) }]
+            : []),
+          ...(labelsOn
+            ? [{ key: "labels", label: "Print labels", icon: <Ionicons name="pricetag-outline" size={20} color={colors.primary} />, onPress: () => router.push("/labels" as never) }]
             : []),
           ...(canOpenStock
             ? [{ key: "stock", label: "Stock", icon: <Ionicons name="cube-outline" size={20} color={colors.primary} />, onPress: () => router.push("/stock" as never) }]

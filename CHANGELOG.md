@@ -3,6 +3,67 @@
 Own versioning (not the store version in `app.json`): `MAJOR.MINOR.PATCH`. MAJOR = breaking change, MINOR = new feature, PATCH = fix or internal change.
 Newest first. One entry per piece of work.
 
+## 1.37.0 - 2026-12-08
+Needs backend 1.40.0 and a new APK.
+### Added
+- Table alerts have buttons that work from the lock screen and a paired watch, on their own "Table service" channel with a stronger vibration.
+- Wear OS watch app: waiting tables, ready orders, I'm going, Attended and Need help. Installed by hand, see the workspace's `docs/wear-os-install.md`.
+- My Tables shows tables waiting for a waiter, with I'm going. Notification settings links and removes watches.
+### Fixed
+- Tapping an alert while the app was closed opens the right screen.
+
+## 1.36.1 - 2026-12-08
+- Labels: clearer print screen. Preview first, then label, product and details in cards, one-tap dates and products, and "Start over".
+
+## 1.36.0 - 2026-12-08
+Needs backend 1.39.0 and a new APK.
+### Added
+- Label printing (module `labels`): print food-prep and custom labels, with preview, copies, history, products and templates (size, rows, font, text size, logos).
+- Android: prints to a Brother QL printer over USB when the build includes Brother's SDK (see `modules/label-printer/libs/README.md`). Otherwise, and on iPhone, through the phone's print screen or a shared PDF.
+
+## 1.35.0 - 2026-12-08
+Needs backend 1.38.0.
+### Added
+- Leaderboard for supervisors and managers, from the home screen: a tab per role plus an Everyone view.
+- My progress: a "Ways to earn" list for your role, and your position within your role.
+
+## 1.34.0 - 2026-12-07
+Needs backend 1.37.0. No native module change, so this goes out as an update.
+### Added
+- Prep orders: for anyone who receives orders for a station (kitchen, bar), a live list with search and a Ready button, reached from the home screen and from the new-order alert.
+- The table screen shows whether each station has the order ready, and flags items sent nowhere. The waiter is alerted when it is ready.
+- Stations are set up on the web app.
+
+## 1.33.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- The **Add items** button is hidden where the venue has switched it off.
+
+## 1.32.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Table service: **Add items** on a table you serve. Search or browse the menu, pick options and notes, and they go straight onto the bill (for the whole table, or one guest in a party).
+
+## 1.31.1 - 2026-12-07
+No native module change, so this goes out as an update.
+### Fixed
+- Split tables: asking for a part gives you that part instead of adding a new one. Parts in use show "In use", and when none is free you are told to ask a waiter to add a part.
+
+## 1.31.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Changed
+- Long lists in pop-ups stop growing at a set height, scroll, and can be searched: replace a person, and the sites a manager owns.
+
+## 1.30.1 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Hand over a table or part: a search field to find a colleague by name. A long list stops growing and scrolls.
+
+## 1.30.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Attendance: **Print register** for a day, week, month, year or any date range (up to a year), for all sites or one, the same layout as the web app. Print it, or share it as PDF, Excel or CSV. Adds the `xlsx` package (JavaScript only).
+
 ## 1.29.1 - 2026-12-07
 No native module change, so this goes out as an update.
 ### Changed

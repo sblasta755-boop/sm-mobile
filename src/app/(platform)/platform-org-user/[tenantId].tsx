@@ -1,3 +1,4 @@
+import { SearchableList } from "@/components/SearchableList";
 import { useCallback, useState } from "react";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -366,34 +367,38 @@ export default function PlatformOrganisationUser() {
                 {edit.roleKey === "operations_manager" ? (
                   <View style={styles.field}>
                     <Text style={styles.fieldLabel}>Sites they own</Text>
-                    <ScrollView style={styles.ownedBox} nestedScrollEnabled>
-                      {edit.sites.length === 0 && <Text style={styles.muted}>No sites yet</Text>}
-                      {edit.sites.map((site) => {
-                        const on = edit.ownedIds.includes(site.id);
-                        const other = site.ownerIds
-                          .filter((id) => id !== user?.id)
-                          .map((id) => edit.ownerNames[id])
-                          .filter(Boolean)
-                          .join(", ");
-                        return (
-                          <Pressable
-                            key={site.id}
-                            accessibilityRole="checkbox"
-                            accessibilityState={{ checked: on }}
-                            onPress={() =>
-                              setEdit({ ...edit, ownedIds: on ? edit.ownedIds.filter((id) => id !== site.id) : [...edit.ownedIds, site.id] })
-                            }
-                            style={styles.ownedRow}
-                          >
-                            <Ionicons name={on ? "checkbox" : "square-outline"} size={22} color={on ? colors.primary : colors.mutedForeground} />
-                            <Text style={styles.ownedName} numberOfLines={1}>
-                              {site.name}
-                            </Text>
-                            {other ? <Text style={styles.muted}>shared with {other}</Text> : null}
-                          </Pressable>
-                        );
-                      })}
-                    </ScrollView>
+                    <SearchableList items={edit.sites} fields={(x) => [x.name]} label="Search sites">
+                      {(shown) => (
+                        <ScrollView style={styles.ownedBox} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                          {edit.sites.length === 0 && <Text style={styles.muted}>No sites yet</Text>}
+                          {shown.map((site) => {
+                            const on = edit.ownedIds.includes(site.id);
+                            const other = site.ownerIds
+                              .filter((id) => id !== user?.id)
+                              .map((id) => edit.ownerNames[id])
+                              .filter(Boolean)
+                              .join(", ");
+                            return (
+                              <Pressable
+                                key={site.id}
+                                accessibilityRole="checkbox"
+                                accessibilityState={{ checked: on }}
+                                onPress={() =>
+                                  setEdit({ ...edit, ownedIds: on ? edit.ownedIds.filter((id) => id !== site.id) : [...edit.ownedIds, site.id] })
+                                }
+                                style={styles.ownedRow}
+                              >
+                                <Ionicons name={on ? "checkbox" : "square-outline"} size={22} color={on ? colors.primary : colors.mutedForeground} />
+                                <Text style={styles.ownedName} numberOfLines={1}>
+                                  {site.name}
+                                </Text>
+                                {other ? <Text style={styles.muted}>shared with {other}</Text> : null}
+                              </Pressable>
+                            );
+                          })}
+                        </ScrollView>
+                      )}
+                    </SearchableList>
                   </View>
                 ) : edit.roleKey === "org_admin" ? (
                   <View style={styles.field}>

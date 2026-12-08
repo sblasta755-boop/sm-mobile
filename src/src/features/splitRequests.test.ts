@@ -1,4 +1,4 @@
-import { FULL_MESSAGE, askPartLabel, partRowLabel, phaseOf, splitAskLabel, splitAskMessage } from "./splitRequests";
+import { NONE_FREE_MESSAGE, noPartFree, askPartLabel, partRowLabel, phaseOf, splitAskLabel, splitAskMessage } from "./splitRequests";
 
 describe("split request wording", () => {
   it("maps a request's status to what the asker sees", () => {
@@ -21,8 +21,13 @@ describe("split parts wording", () => {
     expect(partRowLabel({ label: "A", servedByName: "Sblasta855", mine: false, sessionId: "s1" })).toBe("Part A - Sblasta855");
     expect(partRowLabel({ label: "B", mine: true, sessionId: "s2" })).toBe("Part B - yours");
     expect(partRowLabel({ label: "C", mine: false, sessionId: "s3" })).toBe("Part C - another waiter");
-    expect(askPartLabel({ label: "A", servedByName: "Sblasta855", mine: false, sessionId: "s1" })).toBe("Ask Sblasta855 to share part A");
-    expect(askPartLabel({ label: "A", mine: false, sessionId: "s1" })).toBe("Ask to share part A");
-    expect(FULL_MESSAGE).toContain("most parts");
+    expect(askPartLabel({ label: "A", servedByName: "Sblasta855", mine: false, sessionId: "s1" })).toBe("Ask Sblasta855 for part A");
+    expect(askPartLabel({ label: "A", mine: false, sessionId: "s1" })).toBe("Ask for part A");
+    expect(NONE_FREE_MESSAGE).toContain("add a part");
+    expect(noPartFree([{ label: "A", mine: false, sessionId: "s1" }])).toBe(true);
+    expect(noPartFree([{ label: "A", mine: false, sessionId: "s1", requestable: true }])).toBe(false);
+    expect(noPartFree([{ label: "A", mine: true, sessionId: "s1" }])).toBe(false);
+    expect(splitAskMessage("declined", "Mia", "A")).toBe("You can't take part A. Choose a different part.");
+    expect(splitAskMessage("accepted", "Mia", "A")).toBe("Part A is yours.");
   });
 });

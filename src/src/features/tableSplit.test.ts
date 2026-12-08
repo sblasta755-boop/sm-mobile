@@ -8,6 +8,6 @@ describe("splitBlockedMessage", () => {
         { label: "B", servedByName: null, mine: true },
         { label: "C", mine: false },
       ]),
-    ).toBe("This table is split. Part A: Roco. Part B: yours. Part C: another waiter. Ask a part's waiter to share the table.");
+    ).toBe("This table is split. Part A: Roco. Part B: yours. Part C: another waiter. Choose a free part.");
   });
 });

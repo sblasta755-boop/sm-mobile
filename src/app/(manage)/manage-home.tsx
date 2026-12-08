@@ -1,3 +1,5 @@
+import { PrepLink } from "@/components/PrepLink";
+import { LeaderboardLink } from "@/components/LeaderboardLink";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
@@ -293,6 +295,8 @@ export default function ManageHome() {
   if (customOn) {
     return (
       <Screen title="Overview">
+        <PrepLink />
+        <LeaderboardLink />
         {home.locked ? (
           <View style={[styles.chip, styles.chipLocked]}>
             <Ionicons name="lock-closed-outline" size={15} color={colors.mutedForeground} />
@@ -319,6 +323,8 @@ export default function ManageHome() {
 
   return (
     <Screen title="Overview">
+      <PrepLink />
+      <LeaderboardLink />
       {home.canCustomise ? (
         home.locked ? (
           <View style={[styles.chip, styles.chipLocked]}>

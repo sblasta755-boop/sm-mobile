@@ -1,3 +1,4 @@
+import { SearchableList } from "@/components/SearchableList";
 import { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -162,26 +163,30 @@ export function TeamMemberEditor({
           {roleKey === "operations_manager" ? (
             <View style={styles.field}>
               <Text style={styles.label}>Sites they own</Text>
-              <ScrollView style={styles.ownedBox} nestedScrollEnabled>
-                {siteList.length === 0 && <Text style={styles.muted}>No sites yet</Text>}
-                {siteList.map((site) => {
-                  const on = ownedIds.includes(site.id);
-                  return (
-                    <Pressable
-                      key={site.id}
-                      accessibilityRole="checkbox"
-                      accessibilityState={{ checked: on }}
-                      onPress={() => setOwnedIds(on ? ownedIds.filter((id) => id !== site.id) : [...ownedIds, site.id])}
-                      style={styles.ownedRow}
-                    >
-                      <Ionicons name={on ? "checkbox" : "square-outline"} size={22} color={on ? colors.primary : colors.mutedForeground} />
-                      <Text style={styles.ownedName} numberOfLines={1}>
-                        {site.name}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </ScrollView>
+              <SearchableList items={siteList} fields={(x) => [x.name]} label="Search sites">
+                {(shown) => (
+                  <ScrollView style={styles.ownedBox} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                    {siteList.length === 0 && <Text style={styles.muted}>No sites yet</Text>}
+                    {shown.map((site) => {
+                      const on = ownedIds.includes(site.id);
+                      return (
+                        <Pressable
+                          key={site.id}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked: on }}
+                          onPress={() => setOwnedIds(on ? ownedIds.filter((id) => id !== site.id) : [...ownedIds, site.id])}
+                          style={styles.ownedRow}
+                        >
+                          <Ionicons name={on ? "checkbox" : "square-outline"} size={22} color={on ? colors.primary : colors.mutedForeground} />
+                          <Text style={styles.ownedName} numberOfLines={1}>
+                            {site.name}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                )}
+              </SearchableList>
             </View>
           ) : roleKey === "org_admin" ? (
             <View style={styles.field}>

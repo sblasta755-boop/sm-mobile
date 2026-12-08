@@ -7,18 +7,27 @@ import { router } from "expo-router";
 import { markNotificationRead, registerPushToken, unregisterPushToken } from "@/api/client";
 import { useSmartClean } from "@/features/store";
 import { isFieldRole } from "@/features/roles";
+import { runTableAction, setUpTableAlerts } from "@/features/notificationActions";
+import { isTableAction } from "@/features/tableAlerts";
+
+// What this build can do with a push, so the server only sends data-only table alerts to builds that draw them.
+const PUSH_CAPABILITIES = Platform.OS === "android" ? ["table_actions"] : [];
 
 // Foreground behavior: still show the banner/sound even while the app is
 // open, matching how the backend already treats a push as "a nudge to open
 // the app sooner" rather than something that should stay silent just
 // because the app happens to be in front already.
 Notifications.setNotificationHandler({
-  handleNotification: async () => ({
-    shouldShowBanner: true,
-    shouldShowList: true,
-    shouldPlaySound: true,
-    shouldSetBadge: false,
-  }),
+  handleNotification: async (notification) => {
+    // A data-only table alert has no title: the background task draws the visible one.
+    const visible = Boolean(notification.request.content.title);
+    return {
+      shouldShowBanner: visible,
+      shouldShowList: visible,
+      shouldPlaySound: visible,
+      shouldSetBadge: false,
+    };
+  },
 });
 
 // Android 8+ delivers every notification through a channel, and a channel's
@@ -63,6 +72,7 @@ async function getExpoPushToken(): Promise<string | null> {
   // Before the permission prompt, so the channel's importance is already
   // fixed by the time the first notification can arrive.
   await ensureAndroidChannel();
+  await setUpTableAlerts();
 
   const { status: existingStatus } = await Notifications.getPermissionsAsync();
   let finalStatus = existingStatus;
@@ -129,7 +139,7 @@ export function usePushRegistration() {
       if (cancelled || !token || token === registeredTokenRef.current) return;
 
       try {
-        await registerPushToken(state.accessToken, token, Device.osName?.toLowerCase() ?? "unknown");
+        await registerPushToken(state.accessToken, token, Device.osName?.toLowerCase() ?? "unknown", PUSH_CAPABILITIES);
         registeredTokenRef.current = token;
         console.log("[push] Token registered with backend");
       } catch (error) {
@@ -154,7 +164,7 @@ export function usePushRegistration() {
       if (next === "active" && currentUser && state.accessToken && !registeredTokenRef.current) {
         getExpoPushToken().then((token) => {
           if (token) {
-            registerPushToken(state.accessToken!, token, Device.osName?.toLowerCase() ?? "unknown")
+            registerPushToken(state.accessToken!, token, Device.osName?.toLowerCase() ?? "unknown", PUSH_CAPABILITIES)
               .then(() => {
                 registeredTokenRef.current = token;
                 console.log("[push] Token registered with backend on foreground");
@@ -200,20 +210,49 @@ export function usePushRegistration() {
   // for the category -> screen mapping. Registered once; expo-notifications
   // keeps its own listener list so this doesn't need the dependency array
   // dance the effects above do.
-  useEffect(() => {
-    const sub = Notifications.addNotificationResponseReceivedListener((response) => {
+  const openedRef = useRef<string | null>(null);
+  const openResponse = useCallback(
+    (response: Notifications.NotificationResponse) => {
       const data = response.notification.request.content.data as
         | { category?: string; relatedId?: string; notificationId?: string }
         | undefined;
+      // A button answers the table without opening anything.
+      if (isTableAction(response.actionIdentifier)) {
+        void runTableAction(response.actionIdentifier, data).then(refreshSoon);
+        return;
+      }
+      // The tap that started the app is reported twice (listener and "last response"); open it once.
+      const key = `${response.notification.request.identifier}:${response.notification.date}`;
+      if (openedRef.current === key) return;
+      openedRef.current = key;
       // Tapping the alert counts as reading it. Best-effort: the next refresh reconciles it.
       if (data?.notificationId && tokenRef.current) {
         markNotificationRead(tokenRef.current, data.notificationId).catch(() => {});
       }
       refreshSoon();
       navigateForNotificationData(data, roleRef.current);
-    });
+    },
+    [refreshSoon],
+  );
+
+  useEffect(() => {
+    const sub = Notifications.addNotificationResponseReceivedListener(openResponse);
     return () => sub.remove();
-  }, [refreshSoon]);
+  }, [openResponse]);
+
+  // A tap that opened a closed app can arrive before the listener above exists. Wait for sign-in to be restored,
+  // since the screen to open depends on the person's role.
+  const signedIn = Boolean(currentUser);
+  useEffect(() => {
+    if (!signedIn) return;
+    Notifications.getLastNotificationResponseAsync()
+      .then((response) => {
+        if (!response || isTableAction(response.actionIdentifier)) return;
+        if (Date.now() - response.notification.date > 60_000) return;
+        openResponse(response);
+      })
+      .catch(() => {});
+  }, [signedIn, openResponse]);
 
   // A push that arrives while the app is already open only ever drove the
   // banner/sound (see setNotificationHandler above) - it never told the
@@ -258,6 +297,9 @@ export function routeForNotification(
     case "correctiveactions":
       if (id) return `/corrective-actions/${id}`;
       return field ? "/corrective-actions" : "/notifications";
+    case "preporders":
+      return "/prep";
+    case "orderready":
     case "tableservice":
     case "tablesessions":
       if (!field) return "/notifications";

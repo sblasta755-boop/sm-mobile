@@ -1,12 +1,12 @@
 import { StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/Button";
 import { SplitAskPanel } from "@/components/SplitAskPanel";
-import { FULL_MESSAGE, askPartLabel, partRowLabel, type SplitPart } from "@/features/splitRequests";
+import { NONE_FREE_MESSAGE, askPartLabel, noPartFree, partRowLabel, type SplitPart } from "@/features/splitRequests";
 import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
 /**
  * A waiter scanned a table that is split into parts and serves none of them (or several): choose. A part you serve
- * opens; a part someone else serves can be asked to share the table, and accepting gives you a new part. The web app
+ * opens; a part someone else serves can be asked for while nobody is using it, and accepting moves it to you. The web app
  * has the same list (smart-property-operations/src/src/components/smartclean/tables/SplitPartsPicker.tsx): keep the
  * wording and order in step.
  */
@@ -14,16 +14,13 @@ export function SplitPartsPicker({
   token,
   value,
   parts,
-  canAsk,
   onOpen,
 }: {
   token: string;
   /** The scanned table code. */
   value: string;
   parts: SplitPart[];
-  /** False once the table has as many parts as it can. */
-  canAsk: boolean;
-  /** A part's session id: one you serve, or the new one you were given. */
+  /** A part's session id: one you serve, or the one you were given. */
   onOpen: (sessionId: string) => void;
 }) {
   useThemeVersion();
@@ -39,7 +36,8 @@ export function SplitPartsPicker({
               </Button>
             ) : null}
           </View>
-          {!part.mine && canAsk ? (
+          {!part.mine && !part.requestable ? <Text style={styles.full}>In use</Text> : null}
+          {!part.mine && part.requestable ? (
             <SplitAskPanel
               token={token}
               value={value}
@@ -51,7 +49,7 @@ export function SplitPartsPicker({
           ) : null}
         </View>
       ))}
-      {!canAsk ? <Text style={styles.full}>{FULL_MESSAGE}</Text> : null}
+      {noPartFree(parts) ? <Text style={styles.full}>{NONE_FREE_MESSAGE}</Text> : null}
     </View>
   );
 }
