@@ -27,6 +27,7 @@
     },
     "android": {
       "package": "za.co.smartclean.mobile",
+      "allowBackup": false,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#f8fbfc"

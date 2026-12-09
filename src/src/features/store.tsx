@@ -4,6 +4,7 @@ import { clearLastLocation } from "@/features/lastLocationStore";
 import { clearHomeLayout } from "@/features/homeLayoutCache";
 import { clearHomeSummary } from "@/features/homeSummaryCache";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { readPersistedState, serialiseForStorage } from "@/features/persistedState";
 import NetInfo from "@react-native-community/netinfo";
 import {
   applyAttendance,
@@ -164,6 +165,8 @@ type Action =
   | { type: "ACCOUNT_BLOCKED"; status: string; billingEmail: string | null };
 
 const STORAGE_KEY = "smartclean.mobile.state.v1";
+// How long launch waits for the saved session before giving up and showing sign-in.
+const RESTORE_TIMEOUT_MS = 8000;
 
 function initial(): State {
   return {
@@ -565,12 +568,28 @@ export function SmartCleanProvider({ children }: { children: ReactNode }) {
     }
   };
 
+  // The launch screen waits for RESTORE, so it must ALWAYS be dispatched, exactly once:
+  // a read that throws or never answers used to leave the app on its splash for good,
+  // until the person cleared the app's data.
   useEffect(() => {
     let cancelled = false;
+    let restored = false;
+    const finish = (restoredState: Partial<State> | null, session: StoredSession | null) => {
+      if (cancelled || restored) return;
+      restored = true;
+      clearTimeout(watchdog);
+      dispatch({ type: "RESTORE", state: restoredState, session });
+    };
+    // Something native that never answers must not hold the app either: give up and
+    // go to sign-in. The session is kept on the phone, so the next launch can try again.
+    const watchdog = setTimeout(() => {
+      console.warn("[store] restoring the saved session took too long, starting signed out");
+      finish(null, null);
+    }, RESTORE_TIMEOUT_MS);
+
     async function restore() {
-      const [raw, session] = await Promise.all([AsyncStorage.getItem(STORAGE_KEY), SecureSessionService.get()]);
+      const [persisted, session] = await Promise.all([readPersistedState<Partial<State>>(STORAGE_KEY), SecureSessionService.get()]);
       if (cancelled) return;
-      const persisted = raw ? (JSON.parse(raw) as Partial<State>) : null;
       // Only a session that actually exists can be locked, and only when
       // the user asked for it AND the device can still honour it - a
       // sensor that has been reset or un-enrolled since must not strand
@@ -580,18 +599,20 @@ export function SmartCleanProvider({ children }: { children: ReactNode }) {
       const locked = session
         ? (await isLockEnabled()) && (await getCapability()).available
         : false;
-      if (cancelled) return;
-      dispatch({
-        type: "RESTORE",
-        state: session
+      finish(
+        session
           ? { ...persisted, accessToken: session.accessToken, refreshToken: session.refreshToken, authExpiresAt: session.expiresAt, locked }
           : null,
         session,
-      });
+      );
     }
-    restore();
+    restore().catch((error) => {
+      console.warn("[store] restoring the saved session failed, starting signed out", error);
+      finish(null, null);
+    });
     return () => {
       cancelled = true;
+      clearTimeout(watchdog);
     };
   }, []);
 
@@ -615,7 +636,7 @@ export function SmartCleanProvider({ children }: { children: ReactNode }) {
     // Serialising every task on each change blocked the JS thread long enough
     // to make a tick on a checklist item feel slow. Wait until changes settle.
     const timer = setTimeout(() => {
-      AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(persistable)).catch(() => {});
+      AsyncStorage.setItem(STORAGE_KEY, serialiseForStorage(persistable)).catch(() => {});
     }, 1000);
     return () => clearTimeout(timer);
   }, [state]);

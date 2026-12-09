@@ -23,8 +23,20 @@ export const PHASE_LABEL: Record<EventPhase, string> = {
 
 /** What the badge on an event says: the phase while it runs, otherwise the status. */
 export function badgeLabel(e: Pick<SomaEvent, "status" | "phase">): string {
-  if (e.status === "live" && e.phase) return PHASE_LABEL[e.phase];
+  // A live event never says "Not started": taken live before build begins, it is simply Live.
+  if (e.status === "live") return e.phase && e.phase !== "upcoming" && e.phase !== "ended" ? PHASE_LABEL[e.phase] : "Live";
   return STATUS_LABEL[e.status];
+}
+
+/** The four moments of an event for display. Build and teardown are null when they were left out (the server
+ * then stores the doors times), so the screen can say so instead of repeating the same time twice. */
+export function timelineRows(e: Pick<SomaEvent, "buildStart" | "liveStart" | "liveEnd" | "teardownEnd">): [string, string | null][] {
+  return [
+    ["Build starts", e.buildStart === e.liveStart ? null : e.buildStart],
+    ["Doors open", e.liveStart],
+    ["Doors close", e.liveEnd],
+    ["Teardown ends", e.teardownEnd === e.liveEnd ? null : e.teardownEnd],
+  ];
 }
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -185,3 +197,17 @@ export const COMMON_ZONES = [
   "Australia/Sydney",
   "UTC",
 ];
+
+/** One plain sentence for each field of the event form, so nobody has to guess what a moment means. */
+export const FIELD_HELP = {
+  timeline:
+    "An event opens its workspace when build starts and closes itself when teardown ends. Doors open and close are when guests are in.",
+  timezone: "Where the event happens. Every time below is read in this zone, whatever zone you are in.",
+  buildStart:
+    "When setup begins: stages, stalls, equipment, signage. Leave empty if there is no setup period; the event then opens at doors open.",
+  liveStart: "When guests can come in. This is the start of the event itself.",
+  liveEnd: "When the event ends for guests.",
+  teardownEnd:
+    "When packing up is finished. The event closes itself then and its sites switch off. Leave empty to close when doors close.",
+  sites: "The venues or areas that make up the event. Staff at these sites will see the event.",
+} as const;

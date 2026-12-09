@@ -16,7 +16,7 @@ import {
   publishEvent,
   type SomaEvent,
 } from "@/api/client";
-import { badgeLabel, formatInZone, normalizeWall, sameDayNextYear, wallTime } from "@/domain/events";
+import { badgeLabel, formatInZone, normalizeWall, sameDayNextYear, timelineRows, wallTime } from "@/domain/events";
 import { useCanManageEvents, useEventsOn } from "@/features/events";
 import { useHomePath } from "@/features/roles";
 import { useSmartClean } from "@/features/store";
@@ -105,12 +105,7 @@ export default function EventScreen() {
     });
   };
 
-  const rows: [string, string][] = [
-    ["Build starts", event.buildStart],
-    ["Doors open", event.liveStart],
-    ["Doors close", event.liveEnd],
-    ["Teardown ends", event.teardownEnd],
-  ];
+  const rows = timelineRows(event);
   const over = event.status === "closed" || event.status === "archived";
 
   return (
@@ -125,7 +120,7 @@ export default function EventScreen() {
         {rows.map(([label, iso]) => (
           <View key={label} style={styles.row}>
             <Text style={styles.muted}>{label}</Text>
-            <Text style={styles.value}>{formatInZone(iso, event.timezone)}</Text>
+            <Text style={styles.value}>{iso ? formatInZone(iso, event.timezone) : label === "Build starts" ? "No build period" : "No teardown period"}</Text>
           </View>
         ))}
         <View style={styles.row}>
