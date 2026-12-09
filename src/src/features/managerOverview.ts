@@ -5,6 +5,7 @@ import { useCanOpenStock } from "@/features/stock";
 import { useCanUsePayroll } from "@/features/payroll";
 import { useLeaveOn } from "@/features/leave";
 import { useNoticeboardOn } from "@/features/noticeboard";
+import { useEventsOn } from "@/features/events";
 import { useScheduleOn } from "@/features/schedule";
 import { useHasModule } from "@/features/modules";
 
@@ -23,6 +24,7 @@ export function useManagerOverviewData() {
   const scheduleOn = useScheduleOn();
   const leaveOn = useLeaveOn();
   const noticeboardOn = useNoticeboardOn();
+  const eventsOn = useEventsOn();
   const wayfindingOn = useHasModule("wayfinding");
   const labelsOn = useHasModule("labels");
   const layoutOn = useHasModule("site_layout");
@@ -63,6 +65,7 @@ export function useManagerOverviewData() {
     ...(scheduleOn ? [{ key: "schedule", label: "Schedule", icon: "calendar-outline" as Glyph, to: "/schedule" }] : []),
     ...(canUsePayroll ? [{ key: "payruns", label: "Pay runs", icon: "cash-outline" as Glyph, to: "/pay-runs" }] : []),
     ...(noticeboardOn ? [{ key: "noticeboard", label: "Noticeboard", icon: "megaphone-outline" as Glyph, to: "/noticeboard" }] : []),
+    ...(eventsOn ? [{ key: "events", label: "Events", icon: "flag-outline" as Glyph, to: "/events" }] : []),
     ...(leaveOn ? [{ key: "leave", label: "Leave", icon: "airplane-outline" as Glyph, to: "/leave" }] : []),
     ...(canOpenStock ? [{ key: "stock", label: "Stock", icon: "cube-outline" as Glyph, to: "/stock" }] : []),
     ...(labelsOn ? [{ key: "labels", label: "Print labels", icon: "pricetag-outline" as Glyph, to: "/labels" }] : []),

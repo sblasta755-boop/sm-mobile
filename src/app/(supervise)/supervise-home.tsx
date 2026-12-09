@@ -17,6 +17,7 @@ import { LeaderboardLink } from "@/components/LeaderboardLink";
 import { TodayCard } from "@/components/TodayCard";
 import { useLeaveOn } from "@/features/leave";
 import { useNoticeboardOn, useNoticesUnread } from "@/features/noticeboard";
+import { useEventsOn } from "@/features/events";
 import { useGamesOn } from "@/features/games";
 import { useMaintenanceOn } from "@/features/maintenance";
 import { useScheduleOn } from "@/features/schedule";
@@ -111,6 +112,7 @@ export default function SuperviseHome() {
   const scheduleOn = useScheduleOn();
   const leaveOn = useLeaveOn();
   const noticeboardOn = useNoticeboardOn();
+  const eventsOn = useEventsOn();
   const gamesOn = useGamesOn();
   const noticesUnread = useNoticesUnread(noticeboardOn);
   const maintenanceOn = useMaintenanceOn();
@@ -219,6 +221,9 @@ export default function SuperviseHome() {
             : []),
           ...(noticeboardOn
             ? [{ key: "noticeboard", label: "Noticeboard", icon: <Ionicons name="megaphone-outline" size={20} color={colors.primary} />, onPress: () => router.push("/noticeboard" as never), badge: noticesUnread || undefined }]
+            : []),
+          ...(eventsOn
+            ? [{ key: "events", label: "Events", icon: <Ionicons name="flag-outline" size={20} color={colors.primary} />, onPress: () => router.push("/events" as never) }]
             : []),
           ...(leaveOn
             ? [{ key: "leave", label: "Leave", icon: <Ionicons name="airplane-outline" size={20} color={colors.primary} />, onPress: () => router.push("/leave" as never) }]

@@ -3,6 +3,13 @@
 Own versioning (not the store version in `app.json`): `MAJOR.MINOR.PATCH`. MAJOR = breaking change, MINOR = new feature, PATCH = fix or internal change.
 Newest first. One entry per piece of work.
 
+## 1.38.0 - 2026-12-09
+Needs backend 1.41.0.
+### Added
+- Events (module, off until an operator switches it on): current, draft and past events with search, and an event screen showing its build, live and teardown times in the event's own time zone.
+- Managers create or edit an event in three steps (basics, timeline, sites), publish it, take it live, close it, archive it, delete a draft, or copy it to a new start date. Buttons lock until the server answers.
+- Events appear as a shortcut on the manager, supervisor and staff home screens when the module is on.
+
 ## 1.37.0 - 2026-12-08
 Needs backend 1.40.0 and a new APK.
 ### Added

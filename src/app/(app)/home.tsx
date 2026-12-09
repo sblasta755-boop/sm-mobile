@@ -28,6 +28,7 @@ import { homeTiles } from "@/domain/homeTiles";
 import { useLeaveOn } from "@/features/leave";
 import { useGamesOn } from "@/features/games";
 import { useNoticeboardOn, useNoticesUnread } from "@/features/noticeboard";
+import { useEventsOn } from "@/features/events";
 import {
   useMaintenanceOn,
   useMaintenancePayments,
@@ -44,14 +45,13 @@ import {
   ApiError,
   clockIn as clockInRequest,
   clockOut as clockOutRequest,
-} from "@/api/client";
+ fileUrl } from "@/api/client";
 import {
   GeofenceMapSheet,
   asGeofenceDetail,
   type GeofenceDetail,
 } from "@/components/GeofenceMapSheet";
 import { getCurrentCoords } from "@/services/geolocation";
-import { fileUrl } from "@/api/client";
 import { useStaffRole } from "@/features/roles";
 import { useCanOpenStock } from "@/features/stock";
 import { useSmartClean } from "@/features/store";
@@ -88,6 +88,7 @@ export default function HomeScreen() {
   const leaveOn = useLeaveOn();
   const gamesOn = useGamesOn();
   const noticeboardOn = useNoticeboardOn();
+  const eventsOn = useEventsOn();
   const noticesUnread = useNoticesUnread(noticeboardOn);
   const maintenanceOn = useMaintenanceOn();
   // Opt-in module: only once bootstrap says it is on (useHasModule would fail open).
@@ -411,6 +412,7 @@ export default function HomeScreen() {
           maintenance: maintenanceOn,
           verification: verificationOn,
           labels: labelsOn,
+          events: eventsOn,
           maintenancePayments,
           progress: !!progress,
           games: gamesOn,

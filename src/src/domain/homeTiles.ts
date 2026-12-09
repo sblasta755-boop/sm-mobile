@@ -15,6 +15,7 @@ export type HomeTileKey =
   | "maintenance"
   | "verification"
   | "labels"
+  | "events"
   | "progress"
   | "games";
 
@@ -56,6 +57,8 @@ export interface HomeTileInput {
   verification?: boolean;
   /** The Label printing module is on. */
   labels?: boolean;
+  /** The Events module is on. */
+  events?: boolean;
   /** Gamification is on for this person. */
   progress: boolean;
   /** The Games module is on: see games and the leaderboard, run them where allowed. */
@@ -172,6 +175,15 @@ export function homeTiles(input: HomeTileInput): HomeTile[] {
       icon: "pricetag-outline",
       action: { kind: "route", path: "/labels" },
       hint: "Prep and use-by",
+    });
+  }
+  if (input.events) {
+    tiles.push({
+      key: "events",
+      label: "Events",
+      icon: "flag-outline",
+      action: { kind: "route", path: "/events" },
+      hint: "Where and when",
     });
   }
   if (input.progress) {

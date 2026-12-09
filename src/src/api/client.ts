@@ -3,19 +3,7 @@ import { isDefinitiveRefreshRejection } from "@/domain/refreshRejection";
 import type { TableHistory } from "@/features/tableHistory";
 import type { TableAnalytics } from "@/features/tableAnalytics";
 import type { TableOverview } from "@/features/tableFloor";
-import type { TableSplitRequestRecord } from "@/types/smartclean";
-import type { VerificationStep, buildAnswers as buildVerificationAnswers } from "@/domain/verification";
-import type {
-  LabelDraft,
-  LabelPreview,
-  LabelPrintRecord,
-  LabelPrintResult,
-  LabelProduct,
-  LabelProductInput,
-  LabelTemplate,
-  LabelTemplateInput,
-} from "@/domain/labels";
-import type {
+import type { TableSplitRequestRecord ,
   AirbnbTurnover,
   Asset,
   CorrectiveAction,
@@ -63,6 +51,17 @@ import type {
   WorkflowSignPayload,
   SiteClosure,
 } from "@/types/smartclean";
+import type { VerificationStep, buildAnswers as buildVerificationAnswers } from "@/domain/verification";
+import type {
+  LabelDraft,
+  LabelPreview,
+  LabelPrintRecord,
+  LabelPrintResult,
+  LabelProduct,
+  LabelProductInput,
+  LabelTemplate,
+  LabelTemplateInput,
+} from "@/domain/labels";
 import { formatTime } from "@/services/formatDateTime";
 
 const extraUrl =
@@ -4541,6 +4540,68 @@ export const nudgeNotice = (t: string, id: string) =>
   request<{ sent: number }>(`/notices/${id}/nudge`, { method: "POST" }, t);
 export const refreshNoticeAudience = (t: string, id: string) =>
   request<{ added: number }>(`/notices/${id}/refresh-audience`, { method: "POST" }, t);
+
+// ---- Events ----
+
+export type EventStatus = "draft" | "scheduled" | "live" | "closed" | "archived";
+export type EventPhase = "upcoming" | "build" | "live" | "teardown" | "ended";
+export type EventScope = "current" | "drafts" | "past" | "all";
+export type SomaEvent = {
+  id: string;
+  name: string;
+  description: string;
+  venue: string;
+  timezone: string;
+  expectedAttendance: number | null;
+  buildStart: string;
+  liveStart: string;
+  liveEnd: string;
+  teardownEnd: string;
+  siteIds: string[];
+  sites: { id: string; name: string }[];
+  ownSites: boolean;
+  status: EventStatus;
+  /** Only for a published event: where "now" falls in its timeline. */
+  phase: EventPhase | null;
+  clonedFrom: string | null;
+  wentLiveAt: string | null;
+  closedAt: string | null;
+  createdAt: string;
+};
+/** The moments are wall-clock times in `timezone` ("YYYY-MM-DDTHH:mm"); the server turns them into UTC. */
+export type EventInput = {
+  name: string;
+  description: string;
+  venue: string;
+  timezone: string;
+  expectedAttendance: number | null;
+  buildStart: string | null;
+  liveStart: string;
+  liveEnd: string;
+  teardownEnd: string | null;
+  siteIds: string[];
+  ownSites: boolean;
+};
+
+export const listEvents = (t: string, scope: EventScope = "current") =>
+  request<SomaEvent[]>(`/events?${new URLSearchParams({ scope })}`, {}, t);
+export const getEvent = (t: string, id: string) => request<SomaEvent>(`/events/${encodeURIComponent(id)}`, {}, t);
+export const createEvent = (t: string, input: EventInput, publish: boolean) =>
+  request<SomaEvent>("/events", { method: "POST", body: JSON.stringify({ ...input, publish }) }, t);
+export const updateEvent = (t: string, id: string, input: EventInput) =>
+  request<SomaEvent>(`/events/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(input) }, t);
+export const publishEvent = (t: string, id: string) =>
+  request<SomaEvent>(`/events/${encodeURIComponent(id)}/publish`, { method: "POST" }, t);
+export const goLiveEvent = (t: string, id: string) =>
+  request<SomaEvent>(`/events/${encodeURIComponent(id)}/go-live`, { method: "POST" }, t);
+export const closeEvent = (t: string, id: string) =>
+  request<SomaEvent>(`/events/${encodeURIComponent(id)}/close`, { method: "POST" }, t);
+export const archiveEvent = (t: string, id: string) =>
+  request<SomaEvent>(`/events/${encodeURIComponent(id)}/archive`, { method: "POST" }, t);
+export const cloneEvent = (t: string, id: string, body: { name?: string; liveStart: string; siteIds?: string[] }) =>
+  request<SomaEvent>(`/events/${encodeURIComponent(id)}/clone`, { method: "POST", body: JSON.stringify(body) }, t);
+export const deleteEventDraft = (t: string, id: string) =>
+  request<void>(`/events/${encodeURIComponent(id)}`, { method: "DELETE" }, t);
 
 
 // ---- Order verification ----

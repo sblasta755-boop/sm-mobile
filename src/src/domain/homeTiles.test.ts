@@ -118,3 +118,13 @@ describe("games tile", () => {
   });
 });
 
+
+describe("the Events tile", () => {
+  it("appears only when the module is on, and opens the Events screen", () => {
+    const base = { hourlyCompliance: false, roundsToClaim: 0, correctiveActions: false, openCorrective: { count: 0 }, stock: false, incidents: false, hasQr: false, schedule: false, progress: false };
+    expect(homeTiles(base).map((t) => t.key)).not.toContain("events");
+    const tiles = homeTiles({ ...base, events: true });
+    expect(tiles.map((t) => t.key)).toEqual(["events"]);
+    expect(tiles[0].action.path).toBe("/events");
+  });
+});
