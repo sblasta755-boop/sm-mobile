@@ -1,5 +1,6 @@
 import {
   badgeLabel,
+  timelineRows,
   blankEventForm,
   inputFromForm,
   normalizeWall,
@@ -83,6 +84,19 @@ describe("badgeLabel", () => {
   it("shows the phase while live, otherwise the status", () => {
     expect(badgeLabel({ status: "live", phase: "teardown" })).toBe("Teardown");
     expect(badgeLabel({ status: "scheduled", phase: "upcoming" })).toBe("Scheduled");
+    // taken live before build starts: Live, never "Not started"
+    expect(badgeLabel({ status: "live", phase: "upcoming" })).toBe("Live");
     expect(badgeLabel({ status: "draft", phase: null })).toBe("Draft");
+  });
+});
+
+describe("timelineRows", () => {
+  const e = { buildStart: "2027-03-03T08:00:00Z", liveStart: "2027-03-03T08:00:00Z", liveEnd: "2027-03-04T08:00:00Z", teardownEnd: "2027-03-04T08:00:00Z" };
+  it("leaves out a build or teardown that was never set", () => {
+    expect(timelineRows(e).map(([, v]) => v)).toEqual([null, e.liveStart, e.liveEnd, null]);
+  });
+  it("keeps them when they differ", () => {
+    const set = { ...e, buildStart: "2027-03-01T08:00:00Z", teardownEnd: "2027-03-05T08:00:00Z" };
+    expect(timelineRows(set).map(([, v]) => v)).toEqual([set.buildStart, set.liveStart, set.liveEnd, set.teardownEnd]);
   });
 });

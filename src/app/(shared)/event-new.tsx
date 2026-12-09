@@ -9,6 +9,7 @@ import { appAlert } from "@/components/Dialog";
 import { createEvent, getEvent, updateEvent, type SomaEvent } from "@/api/client";
 import {
   COMMON_ZONES,
+  FIELD_HELP,
   blankEventForm,
   formFromEvent,
   inputFromForm,
@@ -76,9 +77,10 @@ export default function EventNewScreen() {
     }
   };
 
-  const field = (label: string, value: string, onChangeText: (v: string) => void, extra: Record<string, unknown> = {}) => (
+  const field = (label: string, value: string, onChangeText: (v: string) => void, extra: Record<string, unknown> = {}, hint?: string) => (
     <View style={styles.field}>
       <Text style={styles.label}>{label}</Text>
+      {!!hint && <Text style={styles.muted}>{hint}</Text>}
       <TextInput style={[styles.input, extra.multiline ? styles.multiline : null]} value={value} onChangeText={onChangeText} placeholderTextColor={colors.mutedForeground} accessibilityLabel={label} {...extra} />
     </View>
   );
@@ -107,22 +109,24 @@ export default function EventNewScreen() {
         {
           key: "timeline",
           title: "Timeline",
-          blurb: "Times are in the event's own time zone, written like 2027-03-03 10:00.",
+          blurb: "Write times like 2027-03-03 10:00.",
           blocked: timeline,
           content: (
             <>
+              <Text style={styles.muted}>{FIELD_HELP.timeline}</Text>
+              <Text style={styles.muted}>{FIELD_HELP.timezone}</Text>
               <SelectField label="Time zone" value={form.timezone} options={COMMON_ZONES} onChange={(timezone) => patch({ timezone })} searchable />
-              {field("Build starts (optional)", form.buildStart, (buildStart) => patch({ buildStart }), { autoCapitalize: "none", placeholder: "2027-03-01 08:00", keyboardType: "numbers-and-punctuation" })}
-              {field("Doors open", form.liveStart, (liveStart) => patch({ liveStart }), { autoCapitalize: "none", placeholder: "2027-03-03 10:00", keyboardType: "numbers-and-punctuation" })}
-              {field("Doors close", form.liveEnd, (liveEnd) => patch({ liveEnd }), { autoCapitalize: "none", placeholder: "2027-03-04 22:00", keyboardType: "numbers-and-punctuation" })}
-              {field("Teardown ends (optional)", form.teardownEnd, (teardownEnd) => patch({ teardownEnd }), { autoCapitalize: "none", placeholder: "2027-03-05 18:00", keyboardType: "numbers-and-punctuation" })}
+              {field("Build starts (optional)", form.buildStart, (buildStart) => patch({ buildStart }), { autoCapitalize: "none", placeholder: "2027-03-01 08:00", keyboardType: "numbers-and-punctuation" }, FIELD_HELP.buildStart)}
+              {field("Doors open", form.liveStart, (liveStart) => patch({ liveStart }), { autoCapitalize: "none", placeholder: "2027-03-03 10:00", keyboardType: "numbers-and-punctuation" }, FIELD_HELP.liveStart)}
+              {field("Doors close", form.liveEnd, (liveEnd) => patch({ liveEnd }), { autoCapitalize: "none", placeholder: "2027-03-04 22:00", keyboardType: "numbers-and-punctuation" }, FIELD_HELP.liveEnd)}
+              {field("Teardown ends (optional)", form.teardownEnd, (teardownEnd) => patch({ teardownEnd }), { autoCapitalize: "none", placeholder: "2027-03-05 18:00", keyboardType: "numbers-and-punctuation" }, FIELD_HELP.teardownEnd)}
             </>
           ),
         },
         {
           key: "sites",
           title: "Sites",
-          blurb: "The venues and zones that make up the event.",
+          blurb: FIELD_HELP.sites,
           content: (
             <>
               <SearchableList items={sites} fields={(s) => [s.name]} label="Search sites">

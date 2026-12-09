@@ -3,6 +3,18 @@
 Own versioning (not the store version in `app.json`): `MAJOR.MINOR.PATCH`. MAJOR = breaking change, MINOR = new feature, PATCH = fix or internal change.
 Newest first. One entry per piece of work.
 
+## 1.38.2 - 2026-12-09
+Needs a new APK.
+### Fixed
+- The app no longer stays on the loading screen forever after the first launch on some phones (seen on a Redmi). A saved session or saved app data that cannot be read back is now removed and the app opens on sign-in. Before, it waited forever, until the app's data was cleared.
+- The data the app saves between launches is kept under Android's size limit for reading it back. Big organisations drop notifications, stock and similar lists first; they come back on the next sync.
+- If restoring the saved session takes longer than 8 seconds, the app opens on sign-in.
+- Android backup no longer restores sign-in details the phone can no longer decrypt.
+
+## 1.38.1 - 2026-12-09
+- Events: every field of the event form now says in plain words what it means (build, doors open and close, teardown, time zone, sites).
+- Events: a live event shows Live, never Not started; a build or teardown that was not given reads No build period or No teardown period.
+
 ## 1.38.0 - 2026-12-09
 Needs backend 1.41.0.
 ### Added
