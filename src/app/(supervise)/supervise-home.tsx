@@ -12,13 +12,17 @@ import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import { useMyProgress } from "@/components/ProgressCard";
 import { useUpcomingBooking } from "@/components/UpcomingBookingCard";
+import { PrepLink } from "@/components/PrepLink";
+import { LeaderboardLink } from "@/components/LeaderboardLink";
 import { TodayCard } from "@/components/TodayCard";
 import { useLeaveOn } from "@/features/leave";
 import { useNoticeboardOn, useNoticesUnread } from "@/features/noticeboard";
-import { useTournamentsOn } from "@/features/tournaments";
+import { useEventsOn } from "@/features/events";
+import { useGamesOn } from "@/features/games";
 import { useMaintenanceOn } from "@/features/maintenance";
 import { useScheduleOn } from "@/features/schedule";
 import { ActionTiles } from "@/components/ActionTiles";
+import { useHomeSummary } from "@/features/useHomeSummary";
 import { StatusBadge } from "@/components/StatusBadge";
 import { TaskRow } from "@/components/TaskRow";
 import { useSmartClean } from "@/features/store";
@@ -44,8 +48,13 @@ import { CardDecoration } from "@/components/CardDecoration";
 export default function SuperviseHome() {
   useThemeVersion(); // re-render with the new colours when the theme changes
   const { state, currentUser } = useSmartClean();
+  // The Tables tile: how many tables are open and need someone (the same figures as the managers' "Tables now"
+  // card), opening the floor where each can be closed.
+  const tablesOn = Boolean(state.tenant?.tableServiceEnabled);
+  const tables = useHomeSummary(tablesOn ? ["tables_now"] : []).state.data.tables;
   const canOpenStock = useCanOpenStock();
   const wayfindingOn = useHasModule("wayfinding");
+  const labelsOn = useHasModule("labels");
   const hasAttendance = useHasModule("attendance");
   const canScanClock = useHasCapability("qr_attendance");
   const hasQr = useHasCapability("qr_codes");
@@ -103,7 +112,8 @@ export default function SuperviseHome() {
   const scheduleOn = useScheduleOn();
   const leaveOn = useLeaveOn();
   const noticeboardOn = useNoticeboardOn();
-  const tournamentsOn = useTournamentsOn();
+  const eventsOn = useEventsOn();
+  const gamesOn = useGamesOn();
   const noticesUnread = useNoticesUnread(noticeboardOn);
   const maintenanceOn = useMaintenanceOn();
   const nextBooking = useUpcomingBooking();
@@ -112,6 +122,8 @@ export default function SuperviseHome() {
 
   return (
     <Screen title="Today">
+      <PrepLink />
+      <LeaderboardLink />
       <TodayCard showTasks={false} next={nextBooking} progress={progress} />
       <OnboardingShortcuts />
       {!noSites && hasAttendance && canScanClock && hasQr && (
@@ -182,8 +194,21 @@ export default function SuperviseHome() {
 
       <ActionTiles
         items={[
-          { key: "board", label: "Task board", icon: <Ionicons name="albums-outline" size={20} color={colors.primary} />, onPress: () => router.push("/kanban") },
-          { key: "report", label: "Management report", icon: <Ionicons name="document-text-outline" size={20} color={colors.primary} />, onPress: () => router.push("/management-report") },
+          { key: "board", label: "Task board", icon: <Ionicons name="albums-outline" size={20} color={colors.primary} />, onPress: () => router.push("/kanban"), pinned: true },
+          ...(tablesOn
+            ? [
+                {
+                  key: "tables",
+                  label: "Tables",
+                  icon: <Ionicons name="restaurant-outline" size={20} color={colors.primary} />,
+                  onPress: () => router.push("/tables-floor" as never),
+                  pinned: true,
+                  badge: tables?.open || undefined,
+                  hint: tables?.atRisk ? `${tables.atRisk} at risk` : tables?.open ? "open now" : "none open",
+                },
+              ]
+            : []),
+          { key: "report", label: "Reports", icon: <Ionicons name="document-text-outline" size={20} color={colors.primary} />, onPress: () => router.push("/my-reports" as never) },
           { key: "overtime", label: "Overtime", icon: <Ionicons name="time-outline" size={20} color={colors.primary} />, onPress: () => router.push("/overtime" as never) },
           ...(scheduleOn
             ? [{ key: "schedule", label: "My schedule", icon: <Ionicons name="calendar-outline" size={20} color={colors.primary} />, onPress: () => router.push("/schedule" as never) }]
@@ -191,17 +216,23 @@ export default function SuperviseHome() {
           ...(progress
             ? [{ key: "progress", label: "My progress", icon: <Ionicons name="trophy-outline" size={20} color={colors.primary} />, onPress: () => router.push("/progress" as never) }]
             : []),
-          ...(tournamentsOn
-            ? [{ key: "tournaments", label: "Tournaments", icon: <Ionicons name="trophy-outline" size={20} color={colors.primary} />, onPress: () => router.push("/tournaments" as never) }]
+          ...(gamesOn
+            ? [{ key: "games", label: "Games", icon: <Ionicons name="trophy-outline" size={20} color={colors.primary} />, onPress: () => router.push("/games" as never) }]
             : []),
           ...(noticeboardOn
             ? [{ key: "noticeboard", label: "Noticeboard", icon: <Ionicons name="megaphone-outline" size={20} color={colors.primary} />, onPress: () => router.push("/noticeboard" as never), badge: noticesUnread || undefined }]
+            : []),
+          ...(eventsOn
+            ? [{ key: "events", label: "Events", icon: <Ionicons name="flag-outline" size={20} color={colors.primary} />, onPress: () => router.push("/events" as never) }]
             : []),
           ...(leaveOn
             ? [{ key: "leave", label: "Leave", icon: <Ionicons name="airplane-outline" size={20} color={colors.primary} />, onPress: () => router.push("/leave" as never) }]
             : []),
           ...(maintenanceOn
             ? [{ key: "maintenance", label: "Maintenance", icon: <Ionicons name="construct-outline" size={20} color={colors.primary} />, onPress: () => router.push("/maintenance" as never) }]
+            : []),
+          ...(labelsOn
+            ? [{ key: "labels", label: "Print labels", icon: <Ionicons name="pricetag-outline" size={20} color={colors.primary} />, onPress: () => router.push("/labels" as never) }]
             : []),
           ...(canOpenStock
             ? [{ key: "stock", label: "Stock", icon: <Ionicons name="cube-outline" size={20} color={colors.primary} />, onPress: () => router.push("/stock" as never) }]

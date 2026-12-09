@@ -1,26 +1,35 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { router, useLocalSearchParams } from "expo-router";
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "@/components/Screen";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
+import { EndTableSheet } from "@/components/EndTableSheet";
+import { SplitTableActions } from "@/components/SplitTableActions";
+import { SplitRequestsCard } from "@/components/SplitRequestsCard";
 import { StatusBadge } from "@/components/StatusBadge";
 import { WaiterOrders } from "@/components/WaiterOrders";
+import { REQUEST_INFO, TableUnavailable } from "@/components/TableUnavailable";
 import { useSmartClean } from "@/features/store";
 import {
   acknowledgeTableRequest,
+  acknowledgeTableRequestsOfKind,
   attendTableSession,
   presentTableSessionBill,
   claimTableSession,
-  confirmTableSessionBillPaid,
   confirmTableSessionClean,
-  endTableSession,
-  getTableSession,
+  resolveTable,
   snoozeTableSessionBill,
 } from "@/api/client";
-import type { TableSession, WaiterSessionEndReason } from "@/types/smartclean";
-import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
+import { elapsedLabel, startedLabel } from "@/features/tableRisk";
+import { acknowledgeLabel, groupRequests, type RequestGroup } from "@/features/tableRequests";
+import { attempt } from "@/features/tableActions";
+import { appAlert } from "@/components/Dialog";
+import type { TableRequestKind, TableResolve, TableSession, WaiterSessionEndReason } from "@/types/smartclean";
+import { colors, radius, shadows, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
+
+const MANAGEMENT_ROLES: string[] = ["org_admin", "operations_manager", "site_manager", "supervisor"];
 
 const END_REASONS: { value: WaiterSessionEndReason; label: string; autoTask: boolean }[] = [
   { value: "paid", label: "Paid", autoTask: true },
@@ -52,24 +61,31 @@ export default function TableSessionDetailScreen() {
     servedByName?: string;
     staleSignal?: string;
   }>();
-  const { state } = useSmartClean();
+  const { state, currentUser } = useSmartClean();
   const isTakeoverFlow = params.sessionId === "takeover";
+  // A manager comes here from a home card, not from My Tables, so "back" is wherever they were.
+  const isManagement = !!currentUser && MANAGEMENT_ROLES.includes(currentUser.role);
+  const backTo = isManagement ? undefined : "/tables";
 
   const [session, setSession] = useState<TableSession | null>(null);
+  // Set when the link points at a table with no session of yours (unclaimed, with someone else, or gone).
+  const [unavailable, setUnavailable] = useState<TableResolve | null>(null);
   const [loading, setLoading] = useState(!isTakeoverFlow);
   const [error, setError] = useState<string | null>(null);
-  const [cleanPromptOpen, setCleanPromptOpen] = useState(params.needsCleanConfirm === "1");
+  const [cleanPromptOpen, setCleanPromptOpen] = useState(!isManagement && params.needsCleanConfirm === "1");
   const [confirmingClean, setConfirmingClean] = useState(false);
 
   const [endOpen, setEndOpen] = useState(false);
-  const [endReason, setEndReason] = useState<WaiterSessionEndReason>("paid");
-  const [endNote, setEndNote] = useState("");
-  const [payMethod, setPayMethod] = useState<"cash" | "card" | "eft" | "other">("cash");
-  const [ending, setEnding] = useState(false);
 
   const [snoozeOpen, setSnoozeOpen] = useState(false);
   const [snoozeNote, setSnoozeNote] = useState("");
   const [snoozing, setSnoozing] = useState(false);
+  // The server refused table work because the waiter is not clocked in.
+  const [notClockedIn, setNotClockedIn] = useState(false);
+  // One waiter action at a time: while one is on its way every action button locks, and a second tap is ignored (the
+  // ref is read at once, so two taps in the same moment cannot both pass).
+  const [acting, setActing] = useState(false);
+  const actingNow = useRef(false);
 
   const [takeoverBusy, setTakeoverBusy] = useState(false);
   const [takeoverReason, setTakeoverReason] = useState<WaiterSessionEndReason>("other");
@@ -78,8 +94,16 @@ export default function TableSessionDetailScreen() {
   const load = useCallback(async () => {
     if (!state.accessToken || isTakeoverFlow) return;
     try {
-      const row = await getTableSession(state.accessToken, params.sessionId);
-      setSession(row);
+      // A notification can name a table nobody has claimed, so ask what the table is doing rather than for a session.
+      const result = await resolveTable(state.accessToken, params.sessionId);
+      if (result.state === "session" && result.session) {
+        setSession(result.session);
+        setUnavailable(null);
+      } else {
+        setSession(null);
+        setUnavailable(result);
+      }
+      setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load table");
     }
@@ -100,7 +124,7 @@ export default function TableSessionDetailScreen() {
   // enough that a customer's "call waiter" tap shows up promptly; only
   // runs while this specific screen is mounted, not app-wide.
   useEffect(() => {
-    if (!session || session.status === "ended" || isTakeoverFlow) return;
+    if (isTakeoverFlow || (session ? session.status === "ended" : unavailable?.state !== "unclaimed")) return;
     const interval = setInterval(() => {
       if (!state.accessToken) return;
       load().catch(() => {
@@ -109,70 +133,67 @@ export default function TableSessionDetailScreen() {
       });
     }, SESSION_POLL_MS);
     return () => clearInterval(interval);
-  }, [session?.id, session?.status, state.accessToken, isTakeoverFlow, load]);
+  }, [session?.id, session?.status, unavailable?.state, state.accessToken, isTakeoverFlow, load]);
+
+  // Every waiter action goes through here, so a refusal is always shown: an alert now, and for "not clocked in" a
+  // banner at the top as well. (The message used to land at the very bottom of a long page, or nowhere.)
+  const act = useCallback(
+    async (fn: () => Promise<TableSession>): Promise<boolean> => {
+      if (actingNow.current) return false;
+      actingNow.current = true;
+      setActing(true);
+      const outcome = await attempt(fn).finally(() => {
+        actingNow.current = false;
+        setActing(false);
+      });
+      if (!outcome.ok) {
+        setNotClockedIn(!!outcome.notClockedIn);
+        appAlert(outcome.notClockedIn ? "You are not clocked in" : "Could not do that", outcome.message);
+        return false;
+      }
+      setNotClockedIn(false);
+      setSession(outcome.value as TableSession);
+      return true;
+    },
+    [],
+  );
 
   const confirmClean = useCallback(
     async (clean: boolean) => {
       if (!state.accessToken || !session) return;
       setConfirmingClean(true);
       try {
-        const row = await confirmTableSessionClean(state.accessToken, session.id, clean);
-        setSession(row);
-        setCleanPromptOpen(false);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Failed to record answer");
+        if (await act(() => confirmTableSessionClean(state.accessToken as string, session.id, clean))) setCleanPromptOpen(false);
       } finally {
         setConfirmingClean(false);
       }
     },
-    [state.accessToken, session],
+    [state.accessToken, session, act],
   );
-
-  const doEnd = useCallback(async () => {
-    if (!state.accessToken || !session) return;
-    setEnding(true);
-    setError(null);
-    try {
-      const row =
-        endReason === "paid"
-          ? await confirmTableSessionBillPaid(state.accessToken, session.id, endNote || undefined, payMethod)
-          : await endTableSession(state.accessToken, session.id, { reason: endReason, note: endNote || undefined });
-      setSession(row);
-      setEndOpen(false);
-      router.replace("/tables");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to end table");
-    } finally {
-      setEnding(false);
-    }
-  }, [state.accessToken, session, endReason, endNote, payMethod]);
 
   const doSnooze = useCallback(async () => {
     if (!state.accessToken || !session || !snoozeNote.trim()) return;
     setSnoozing(true);
     try {
-      const row = await snoozeTableSessionBill(state.accessToken, session.id, snoozeNote.trim());
-      setSession(row);
-      setSnoozeOpen(false);
-      setSnoozeNote("");
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to snooze bill reminder");
+      if (await act(() => snoozeTableSessionBill(state.accessToken as string, session.id, snoozeNote.trim()))) {
+        setSnoozeOpen(false);
+        setSnoozeNote("");
+      }
     } finally {
       setSnoozing(false);
     }
-  }, [state.accessToken, session, snoozeNote]);
+  }, [state.accessToken, session, snoozeNote, act]);
 
   const doAcknowledge = useCallback(
-    async (requestId: string) => {
+    async (group: RequestGroup) => {
       if (!state.accessToken || !session) return;
-      try {
-        const row = await acknowledgeTableRequest(state.accessToken, session.id, requestId);
-        setSession(row);
-      } catch (e) {
-        setError(e instanceof Error ? e.message : "Failed to acknowledge request");
-      }
+      await act(() =>
+        group.count > 1
+          ? acknowledgeTableRequestsOfKind(state.accessToken as string, session.id, group.kind)
+          : acknowledgeTableRequest(state.accessToken as string, session.id, group.ids[0]),
+      );
     },
-    [state.accessToken, session],
+    [state.accessToken, session, act],
   );
 
   const doTakeover = useCallback(async () => {
@@ -206,7 +227,7 @@ export default function TableSessionDetailScreen() {
 
   if (isTakeoverFlow) {
     return (
-      <Screen title="Table occupied" backTo="/tables">
+      <Screen title="Table occupied" backTo={backTo}>
         <Card style={styles.section}>
           <Text style={styles.title}>Currently served by {params.servedByName || "another waiter"}</Text>
           <Text style={styles.hint}>{params.staleSignal}</Text>
@@ -244,127 +265,290 @@ export default function TableSessionDetailScreen() {
     );
   }
 
+  if (!loading && !session && unavailable) {
+    const canClaim = currentUser?.role === "waiter" || currentUser?.role === "cleaner";
+    return (
+      <Screen title={unavailable.locationName ?? "Table"} backTo={backTo}>
+        <TableUnavailable info={unavailable} canClaim={canClaim} />
+      </Screen>
+    );
+  }
+
   if (loading || !session) {
     return (
-      <Screen title="Table" backTo="/tables">
+      <Screen title="Table" backTo={backTo}>
         <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.xl }} />
       </Screen>
     );
   }
 
   const pendingRequests = session.requests.filter((r) => !r.acknowledgedAt);
+  const ended = session.status === "ended";
+  const billRequested = session.status === "bill_requested";
+  const atRisk = session.riskLevel === "at_risk";
+  const riskColor = atRisk ? colors.destructive : colors.warning;
+  const showRisk = !ended && session.riskLevel && session.riskLevel !== "ok";
+  const heroColor = showRisk ? riskColor : billRequested ? colors.warning : colors.success;
 
   return (
-    <Screen title={session.locationName ?? "Table"} backTo="/tables">
-      <Card style={styles.section}>
-        <View style={styles.headerRow}>
-          <Text style={styles.title}>{session.locationName ?? "Table"}</Text>
-          <StatusBadge
-            tone={session.status === "bill_requested" ? "warning" : session.status === "ended" ? "muted" : "success"}
-            label={session.status === "bill_requested" ? "Bill requested" : session.status === "ended" ? "Ended" : "Active"}
-          />
-        </View>
-        <Text style={styles.hint}>
-          Started {new Date(session.startedAt).toLocaleTimeString("en-ZA", { hour: "2-digit", minute: "2-digit" })}
-          {session.customerJoinedAt ? " · Customer has joined" : " · Waiting for customer to scan"}
-        </Text>
-      </Card>
-
-      {session.status !== "ended" && (
-        <Card style={styles.qrCard}>
-          <Text style={styles.label}>Customer requests</Text>
-          <Text style={styles.hint}>
-            The table's own QR code (the one you scanned to claim it) is what the customer scans too - it works for
-            them any time, whether you're at the table or not. No separate code to show them here.
-          </Text>
-        </Card>
-      )}
-
-      {session.status !== "ended" && session.riskLevel && session.riskLevel !== "ok" && (
-        <Card style={styles.section}>
-          <Text style={styles.label}>{session.riskLevel === "at_risk" ? "This table may be leaving" : "Check on this table"}</Text>
-          {(session.riskReasons ?? []).map((reason) => (
-            <Text key={reason} style={styles.hint}>
-              {reason}
+    <Screen title={session.locationName ?? "Table"} backTo={backTo}>
+      <FadeIn index={0}>
+        <View style={styles.hero}>
+          <View style={[styles.heroTile, { backgroundColor: `${heroColor}1F` }]}>
+            <Text style={[styles.heroTileText, { color: showRisk ? riskColor : colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+              {session.locationName ?? "Table"}
             </Text>
-          ))}
-          <Button
-            variant="outline"
-            onPress={async () => {
-              if (!state.accessToken) return;
-              setSession(await attendTableSession(state.accessToken, session.id));
-            }}
-          >
-            I&apos;ve been to this table
-          </Button>
-        </Card>
-      )}
+          </View>
+          <View style={styles.heroCopy}>
+            {session.tableNickname ? (
+              <Text style={styles.heroNickname} numberOfLines={1}>
+                {session.tableNickname}
+              </Text>
+            ) : null}
+            <StatusBadge
+              tone={billRequested ? "warning" : ended ? "muted" : "success"}
+              label={billRequested ? "Bill requested" : ended ? "Ended" : "Active"}
+            />
+            <Text style={styles.heroMeta}>
+              {ended ? "Started" : `Open ${elapsedLabel(session.startedAt)} · since`} {startedLabel(session.startedAt)}
+            </Text>
+            <View style={styles.heroGuest}>
+              <Ionicons
+                name={session.customerJoinedAt ? "people" : "hourglass-outline"}
+                size={13}
+                color={session.customerJoinedAt ? colors.success : colors.mutedForeground}
+              />
+              <Text style={styles.heroMeta}>
+                {session.customerJoinedAt ? "Guest has joined" : "Waiting for the guest to scan"}
+              </Text>
+            </View>
+          </View>
+        </View>
+      </FadeIn>
 
-      {session.status === "active" && (
-        <Card style={styles.section}>
-          <Text style={styles.label}>Bring the bill</Text>
-          <Text style={styles.hint}>
-            Tap when you take the bill to the table without being asked. It starts the same bill reminders, so it is
-            tracked until it&apos;s paid.
+      {!isManagement && !ended && (session.splitRequests?.length ?? 0) > 0 && state.accessToken ? (
+        <SplitRequestsCard
+          token={state.accessToken}
+          requests={session.splitRequests ?? []}
+          section={session.section}
+          onDecided={() => void load()}
+          onHandedOver={() => router.replace("/tables")}
+        />
+      ) : null}
+
+      {notClockedIn && !isManagement ? (
+        <View accessibilityRole="alert" style={styles.notClocked}>
+          <Ionicons name="alert-circle" size={20} color={colors.destructive} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.notClockedTitle}>You are not clocked in</Text>
+            <Text style={styles.notClockedText}>Clock in to work with this table.</Text>
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => router.push("/scan")}
+            style={({ pressed }) => [styles.notClockedButton, pressed && styles.pressed]}
+          >
+            <Text style={styles.notClockedButtonText}>Clock in</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {isManagement && !ended ? (
+        <View style={styles.viewOnly}>
+          <Ionicons name="eye-outline" size={16} color={colors.mutedForeground} style={{ marginTop: 1 }} />
+          <Text style={styles.viewOnlyText}>
+            View only. {session.waiterName ? `${session.waiterName} is serving this table. ` : ""}You can close it, nothing else.
           </Text>
-          <Button
-            variant="outline"
-            onPress={async () => {
-              if (!state.accessToken) return;
-              setSession(await presentTableSessionBill(state.accessToken, session.id));
-            }}
-          >
-            Bill presented
-          </Button>
-        </Card>
+        </View>
+      ) : null}
+
+      {ended && session.endedByManagement ? (
+        <View style={styles.endedBy}>
+          <Ionicons name="eye-outline" size={14} color={colors.mutedForeground} />
+          <Text style={styles.endedByText}>
+            Closed by management{session.endedByName ? ` (${session.endedByName})` : ""}
+          </Text>
+        </View>
+      ) : null}
+
+      {showRisk && (
+        <FadeIn index={1}>
+          <View style={[styles.alert, { borderColor: `${riskColor}55`, backgroundColor: `${riskColor}12` }]}>
+            <View style={styles.alertHead}>
+              <Ionicons name="alert-circle" size={20} color={riskColor} />
+              <Text style={[styles.alertTitle, { color: riskColor }]}>
+                {atRisk ? "This table may be leaving" : "Check on this table"}
+              </Text>
+            </View>
+            {(session.riskReasons ?? []).map((reason) => (
+              <View key={reason} style={styles.reasonRow}>
+                <View style={[styles.reasonDot, { backgroundColor: riskColor }]} />
+                <Text style={styles.reasonText}>{reason}</Text>
+              </View>
+            ))}
+            {!isManagement ? (
+              <Pressable
+                accessibilityRole="button"
+                disabled={acting}
+                accessibilityState={{ disabled: acting, busy: acting }}
+                style={({ pressed }) => [styles.alertAction, pressed && styles.pressed, acting && styles.locked]}
+                onPress={() => {
+                  if (state.accessToken) void act(() => attendTableSession(state.accessToken as string, session.id));
+                }}
+              >
+                {acting ? <ActivityIndicator size="small" color={colors.primary} /> : <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />}
+                <Text style={styles.actionText}>I&apos;ve been to this table</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </FadeIn>
       )}
 
-      <WaiterOrders sessionId={session.id} ended={session.status === "ended"} />
+      {billRequested && (
+        <FadeIn index={2}>
+          <View style={styles.panel}>
+            <View style={styles.panelHead}>
+              <View style={[styles.panelIcon, { backgroundColor: colors.warningSoft }]}>
+                <Ionicons name="receipt-outline" size={20} color={colors.warningForeground} />
+              </View>
+              <View style={styles.panelCopy}>
+                <Text style={styles.panelTitle}>Bill requested</Text>
+                <Text style={styles.hint}>
+                  {session.billReminderCount
+                    ? `${session.billReminderCount} reminder(s) sent.`
+                    : isManagement
+                      ? "Waiting for the waiter to take payment."
+                      : "Confirm once paid, or snooze if you're already on it."}
+                </Text>
+              </View>
+            </View>
+            {!isManagement ? (
+              <View style={styles.billActions}>
+                <Button style={{ flex: 1 }} onPress={() => setEndOpen(true)}>
+                  Confirm paid
+                </Button>
+                <Button variant="outline" style={{ flex: 1 }} onPress={() => setSnoozeOpen(true)}>
+                  Snooze
+                </Button>
+              </View>
+            ) : null}
+          </View>
+        </FadeIn>
+      )}
 
       {pendingRequests.length > 0 && (
-        <Card style={styles.section}>
-          <Text style={styles.label}>Pending requests</Text>
-          {pendingRequests.map((request) => (
-            <View key={request.id} style={styles.requestRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.requestKind}>{request.kind.toUpperCase()}</Text>
-                {request.note && <Text style={styles.hint}>{request.note}</Text>}
+        <FadeIn index={3}>
+          <View style={styles.reqPanel}>
+            <View style={styles.reqHead}>
+              <Text style={styles.eyebrow}>Pending requests</Text>
+              <View style={styles.reqCount}>
+                <Text style={styles.reqCountText}>{groupRequests(pendingRequests).length}</Text>
               </View>
-              <Button variant="outline" fullWidth={false} onPress={() => doAcknowledge(request.id)}>
-                Acknowledge
-              </Button>
             </View>
-          ))}
-        </Card>
-      )}
-
-      {session.status === "bill_requested" && (
-        <Card style={styles.section}>
-          <Text style={styles.label}>Bill requested</Text>
-          <Text style={styles.hint}>
-            {session.billReminderCount ? `${session.billReminderCount} reminder(s) sent.` : "Confirm once paid, or snooze if you're already on it."}
-          </Text>
-          <View style={styles.billActions}>
-            <Button
-              style={{ flex: 1 }}
-              onPress={() => {
-                setEndReason("paid");
-                setEndOpen(true);
-              }}
-            >
-              Confirm paid
-            </Button>
-            <Button variant="outline" style={{ flex: 1 }} onPress={() => setSnoozeOpen(true)}>
-              Snooze
-            </Button>
+            {groupRequests(pendingRequests).map((group) => {
+              const info = REQUEST_INFO[group.kind as TableRequestKind] ?? REQUEST_INFO.assistance;
+              const tone = info.tone();
+              const minutes = Math.max(0, Math.round((Date.now() - new Date(group.oldestAt).getTime()) / 60000));
+              const late = minutes >= 10;
+              const slow = minutes >= 5;
+              const waitColor = late ? colors.destructive : slow ? colors.warningForeground : colors.mutedForeground;
+              const waitBg = late ? `${colors.destructive}1A` : slow ? colors.warningSoft : colors.muted;
+              return (
+                <View key={group.kind} style={[styles.reqCard, { borderColor: `${tone}40` }]}>
+                  <View style={styles.reqTop}>
+                    <View style={[styles.reqIcon, { backgroundColor: `${tone}1F` }]}>
+                      <Ionicons name={info.icon} size={20} color={tone} />
+                    </View>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <View style={styles.reqTitleRow}>
+                        <Text style={styles.reqTitle}>{info.label}</Text>
+                        {group.count > 1 ? (
+                          <View style={styles.reqCountPill} accessibilityLabel={`${group.count} requests`}>
+                            <Text style={styles.reqCountPillText}>x{group.count}</Text>
+                          </View>
+                        ) : null}
+                      </View>
+                      <View style={[styles.waitPill, { backgroundColor: waitBg }]}>
+                        <Ionicons name="time-outline" size={12} color={waitColor} />
+                        <Text style={[styles.waitText, { color: waitColor }]}>
+                          {minutes < 1 ? "Just now" : `Waiting ${elapsedLabel(group.oldestAt)}`}
+                        </Text>
+                      </View>
+                    </View>
+                  </View>
+                  {group.notes.map((note) => (
+                    <View key={note} style={[styles.reqNote, { borderLeftColor: tone }]}>
+                      <Text style={styles.reqNoteText}>{note}</Text>
+                    </View>
+                  ))}
+                  {group.moreNotes > 0 ? <Text style={styles.hint}>+{group.moreNotes} more notes</Text> : null}
+                  {!isManagement ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`${acknowledgeLabel(group.count)} ${info.label}`}
+                      disabled={acting}
+                      accessibilityState={{ disabled: acting, busy: acting }}
+                      onPress={() => doAcknowledge(group)}
+                      style={({ pressed }) => [styles.reqAck, pressed && styles.pressed, acting && styles.locked]}
+                    >
+                      {acting ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : <Ionicons name="checkmark" size={18} color={colors.primaryForeground} />}
+                      <Text style={styles.reqAckText}>{acknowledgeLabel(group.count)}</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              );
+            })}
           </View>
-        </Card>
+        </FadeIn>
       )}
 
-      {session.status !== "ended" && (
-        <Button variant="destructive" style={styles.endButton} onPress={() => setEndOpen(true)}>
-          End table session
-        </Button>
+      <WaiterOrders sessionId={session.id} ended={ended} readOnly={isManagement} tableName={session.locationName ?? undefined} />
+
+      {session.status === "active" && !isManagement && (
+        <FadeIn index={4}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Bill presented"
+            disabled={acting}
+            accessibilityState={{ disabled: acting, busy: acting }}
+            style={({ pressed }) => [styles.tip, pressed && styles.pressed, acting && styles.locked]}
+            onPress={() => {
+              if (state.accessToken) void act(() => presentTableSessionBill(state.accessToken as string, session.id));
+            }}
+          >
+            <View style={styles.requestIcon}>
+              <Ionicons name="receipt-outline" size={18} color={colors.primary} />
+            </View>
+            <View style={styles.panelCopy}>
+              <Text style={styles.panelTitle}>Bill presented</Text>
+              <Text style={styles.hint}>
+                Tap when you take the bill to the table without being asked. It starts the same bill reminders, so it
+                is tracked until it&apos;s paid.
+              </Text>
+            </View>
+            <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
+          </Pressable>
+        </FadeIn>
+      )}
+
+      {!ended && !isManagement && state.accessToken ? (
+        <SplitTableActions
+          token={state.accessToken}
+          session={session}
+          onSession={setSession}
+          onHandedOver={() => router.replace("/tables")}
+        />
+      ) : null}
+
+      {!ended && (
+        <Pressable
+          accessibilityRole="button"
+          style={({ pressed }) => [styles.endButton, pressed && styles.pressed]}
+          onPress={() => setEndOpen(true)}
+        >
+          <Ionicons name="stop-circle-outline" size={18} color={colors.destructive} />
+          <Text style={styles.endText}>{isManagement ? "Close this table" : "End table session"}</Text>
+        </Pressable>
       )}
 
       {error && <Text style={styles.errorText}>{error}</Text>}
@@ -395,59 +579,22 @@ export default function TableSessionDetailScreen() {
       </Modal>
 
       {/* Manual end - reason required. */}
-      <Modal visible={endOpen} transparent animationType="slide" onRequestClose={() => setEndOpen(false)}>
-        <View style={styles.modalBackdrop}>
-          <Card style={styles.modalCard}>
-            <Text style={styles.title}>End table session</Text>
-            <View style={styles.reasonList}>
-              {END_REASONS.map((r) => (
-                <Pressable
-                  key={r.value}
-                  style={[styles.reasonChip, endReason === r.value && styles.reasonChipActive]}
-                  onPress={() => setEndReason(r.value)}
-                >
-                  <Text style={[styles.reasonChipText, endReason === r.value && styles.reasonChipTextActive]}>
-                    {r.label}
-                  </Text>
-                </Pressable>
-              ))}
-            </View>
-            <Text style={styles.hint}>
-              {END_REASONS.find((r) => r.value === endReason)?.autoTask
-                ? "A cleaning task will be created automatically."
-                : "No cleaning task will be created for this reason."}
-            </Text>
-            {endReason === "paid" && (
-              <View>
-                <Text style={styles.hint}>How did they pay? It is printed on the guest's receipt.</Text>
-                <View style={styles.reasonList}>
-                  {(["cash", "card", "eft", "other"] as const).map((method) => (
-                    <Pressable key={method} style={[styles.reasonChip, payMethod === method && styles.reasonChipActive]} onPress={() => setPayMethod(method)}>
-                      <Text style={[styles.reasonChipText, payMethod === method && styles.reasonChipTextActive]}>
-                        {method === "eft" ? "EFT" : method.charAt(0).toUpperCase() + method.slice(1)}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </View>
-              </View>
-            )}
-            <TextInput
-              style={styles.noteInput}
-              placeholder="Optional note"
-              placeholderTextColor={colors.mutedForeground}
-              value={endNote}
-              onChangeText={setEndNote}
-              multiline
-            />
-            <Button loading={ending} onPress={doEnd}>
-              End session
-            </Button>
-            <Button variant="outline" style={styles.cancelButton} onPress={() => setEndOpen(false)}>
-              Cancel
-            </Button>
-          </Card>
-        </View>
-      </Modal>
+      <EndTableSheet
+        accessToken={state.accessToken}
+        sessionId={session.id}
+        tableName={session.locationName ?? undefined}
+        servedBy={session.waiterName}
+        byManagement={isManagement}
+        visible={endOpen}
+        onClose={() => setEndOpen(false)}
+        onEnded={(row) => {
+          setSession(row);
+          setEndOpen(false);
+          // A manager closing a table arrived from the home card, not from My Tables.
+          if (isManagement && router.canGoBack()) router.back();
+          else router.replace("/tables");
+        }}
+      />
 
       {/* Snooze bill reminder. */}
       <Modal visible={snoozeOpen} transparent animationType="slide" onRequestClose={() => setSnoozeOpen(false)}>
@@ -465,7 +612,7 @@ export default function TableSessionDetailScreen() {
               onChangeText={setSnoozeNote}
               multiline
             />
-            <Button loading={snoozing} disabled={!snoozeNote.trim()} onPress={doSnooze}>
+            <Button loading={snoozing} disabled={!snoozeNote.trim() || acting} onPress={doSnooze}>
               Snooze
             </Button>
             <Button variant="outline" style={styles.cancelButton} onPress={() => setSnoozeOpen(false)}>
@@ -478,6 +625,33 @@ export default function TableSessionDetailScreen() {
   );
 }
 
+/** Soft fade and rise as a block appears; skipped when the phone asks for reduced motion. */
+function FadeIn({ index, children }: { index: number; children: ReactNode }) {
+  const value = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let cancelled = false;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduce) => {
+        if (cancelled) return;
+        if (reduce) {
+          value.setValue(1);
+          return;
+        }
+        Animated.timing(value, { toValue: 1, duration: 260, delay: Math.min(index, 6) * 45, useNativeDriver: true }).start();
+      })
+      .catch(() => value.setValue(1));
+    return () => {
+      cancelled = true;
+    };
+  }, [value, index]);
+  return (
+    <Animated.View style={{ opacity: value, transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }] }}>
+      {children}
+    </Animated.View>
+  );
+}
+
+
 const styles = themedStyles(() => StyleSheet.create({
   section: {
     marginBottom: spacing.md,
@@ -489,12 +663,12 @@ const styles = themedStyles(() => StyleSheet.create({
     justifyContent: "space-between",
   },
   title: {
-    fontSize: typography.h2,
-    fontWeight: "700",
+    fontSize: typography.h1,
+    fontWeight: "800",
     color: colors.foreground,
   },
   hint: {
-    fontSize: typography.tiny,
+    fontSize: typography.small,
     color: colors.mutedForeground,
   },
   label: {
@@ -502,10 +676,96 @@ const styles = themedStyles(() => StyleSheet.create({
     fontWeight: "700",
     color: colors.foreground,
   },
-  qrCard: {
-    marginBottom: spacing.md,
+  pressed: { opacity: 0.85, transform: [{ scale: 0.975 }] },
+  hero: {
+    flexDirection: "row",
     alignItems: "center",
-    gap: spacing.xs,
+    gap: spacing.lg,
+    padding: spacing.lg,
+    marginBottom: spacing.md,
+    borderRadius: radius.xl + 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    ...shadows.card,
+  },
+  heroTile: { minWidth: 72, height: 72, paddingHorizontal: spacing.sm, borderRadius: radius.xl + 2, alignItems: "center", justifyContent: "center" },
+  heroTileText: { fontSize: 30, fontWeight: "800", textTransform: "capitalize", letterSpacing: -0.5 },
+  heroCopy: { flex: 1, gap: 6 },
+  heroNickname: { fontSize: typography.h1, fontWeight: "800", color: colors.foreground },
+  heroMeta: { fontSize: typography.small, color: colors.mutedForeground },
+  heroGuest: { flexDirection: "row", alignItems: "center", gap: 6 },
+  alert: { marginBottom: spacing.md, padding: spacing.lg, gap: spacing.sm, borderRadius: radius.xl + 6, borderWidth: 1 },
+  alertHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  alertTitle: { fontSize: typography.h2, fontWeight: "800" },
+  reasonRow: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+  reasonDot: { width: 5, height: 5, borderRadius: 3, marginTop: 7 },
+  reasonText: { flex: 1, fontSize: typography.body, color: colors.foreground },
+  alertAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 46,
+    marginTop: spacing.xs,
+    borderRadius: radius.xl,
+    backgroundColor: colors.card,
+    borderWidth: 1,
+    borderColor: colors.border,
+  },
+  actionText: { fontSize: typography.body, fontWeight: "700", color: colors.primary },
+  panel: {
+    marginBottom: spacing.md,
+    padding: spacing.lg,
+    gap: spacing.md,
+    borderRadius: radius.xl + 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    ...shadows.card,
+  },
+  panelHead: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  panelIcon: { width: 44, height: 44, borderRadius: radius.lg, alignItems: "center", justifyContent: "center" },
+  panelCopy: { flex: 1, gap: 2 },
+  panelTitle: { fontSize: typography.h2, fontWeight: "700", color: colors.foreground },
+  eyebrow: { fontSize: typography.tiny, fontWeight: "700", textTransform: "uppercase", letterSpacing: 1.2, color: colors.mutedForeground },
+  requestIcon: { width: 36, height: 36, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: `${colors.primary}1A` },
+  reqPanel: {
+    marginBottom: spacing.md,
+    padding: spacing.md,
+    gap: spacing.md,
+    borderRadius: radius.xl + 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    ...shadows.card,
+  },
+  reqHead: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.xs, paddingTop: spacing.xs },
+  reqCount: { minWidth: 22, paddingHorizontal: 7, paddingVertical: 2, borderRadius: radius.round, alignItems: "center", backgroundColor: colors.primary },
+  reqCountText: { fontSize: typography.tiny, fontWeight: "800", color: colors.primaryForeground },
+  reqCard: { padding: spacing.md, gap: spacing.md, borderRadius: radius.xl + 2, borderWidth: 1, backgroundColor: colors.background },
+  reqTop: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  reqIcon: { width: 46, height: 46, borderRadius: radius.xl, alignItems: "center", justifyContent: "center" },
+  reqTitle: { fontSize: typography.h2, fontWeight: "800", color: colors.foreground },
+  waitPill: { flexDirection: "row", alignItems: "center", alignSelf: "flex-start", gap: 4, paddingHorizontal: spacing.sm, paddingVertical: 3, borderRadius: radius.round },
+  waitText: { fontSize: typography.small, fontWeight: "700" },
+  reqNote: { paddingLeft: spacing.md, paddingVertical: 2, borderLeftWidth: 3 },
+  reqNoteText: { fontSize: typography.body, fontStyle: "italic", color: colors.foreground },
+  reqAck: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, minHeight: 46, borderRadius: radius.xl, backgroundColor: colors.primary },
+  reqTitleRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  reqCountPill: { borderRadius: radius.round, backgroundColor: colors.primary, paddingHorizontal: spacing.sm, paddingVertical: 2 },
+  reqCountPillText: { fontSize: typography.small, fontWeight: "800", color: colors.primaryForeground },
+  reqAckText: { fontSize: typography.body, fontWeight: "700", color: colors.primaryForeground },
+  tip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    marginBottom: spacing.md,
+    padding: spacing.md,
+    borderRadius: radius.xl + 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
   },
   qrWrap: {
     marginTop: spacing.sm,
@@ -513,28 +773,50 @@ const styles = themedStyles(() => StyleSheet.create({
     backgroundColor: "#fff",
     borderRadius: radius.md,
   },
-  requestRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacing.sm,
-    paddingVertical: spacing.xs,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    marginTop: spacing.xs,
-  },
-  requestKind: {
-    fontSize: typography.small,
-    fontWeight: "700",
-    color: colors.foreground,
-  },
   billActions: {
     flexDirection: "row",
     gap: spacing.sm,
     marginTop: spacing.xs,
   },
-  endButton: {
-    marginTop: spacing.sm,
+  locked: { opacity: 0.6 },
+  notClocked: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: `${colors.destructive}4D`,
+    backgroundColor: `${colors.destructive}12`,
   },
+  notClockedTitle: { fontSize: typography.small, fontWeight: "800", color: colors.destructive },
+  notClockedText: { fontSize: typography.small, color: colors.foreground },
+  notClockedButton: { minHeight: 40, justifyContent: "center", paddingHorizontal: spacing.md, borderRadius: radius.round, backgroundColor: colors.primary },
+  notClockedButtonText: { fontSize: typography.small, fontWeight: "700", color: colors.primaryForeground },
+  viewOnly: {
+    flexDirection: "row",
+    gap: spacing.sm,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+    borderRadius: radius.lg,
+    backgroundColor: colors.muted,
+  },
+  viewOnlyText: { flex: 1, fontSize: typography.tiny, color: colors.mutedForeground },
+  endedBy: { flexDirection: "row", alignItems: "center", gap: spacing.xs, marginBottom: spacing.md, paddingHorizontal: spacing.xs },
+  endedByText: { fontSize: typography.tiny, color: colors.mutedForeground },
+  endButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 50,
+    marginTop: spacing.sm,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: `${colors.destructive}55`,
+  },
+  endText: { fontSize: typography.body, fontWeight: "700", color: colors.destructive },
   errorText: {
     marginTop: spacing.sm,
     fontSize: typography.tiny,
@@ -543,14 +825,17 @@ const styles = themedStyles(() => StyleSheet.create({
   modalBackdrop: {
     flex: 1,
     backgroundColor: colors.overlay,
-    alignItems: "center",
-    justifyContent: "center",
-    padding: spacing.lg,
+    justifyContent: "flex-end",
   },
   modalCard: {
     width: "100%",
-    maxWidth: 420,
-    gap: spacing.sm,
+    gap: spacing.md,
+    padding: spacing.lg,
+    paddingBottom: spacing.xl,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderTopLeftRadius: radius.xl + 10,
+    borderTopRightRadius: radius.xl + 10,
   },
   reasonList: {
     flexDirection: "row",
@@ -560,16 +845,16 @@ const styles = themedStyles(() => StyleSheet.create({
   reasonChip: {
     borderWidth: 1,
     borderColor: colors.border,
-    borderRadius: radius.md,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 6,
+    borderRadius: radius.round,
+    paddingHorizontal: spacing.md,
+    paddingVertical: 8,
   },
   reasonChipActive: {
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
   reasonChipText: {
-    fontSize: typography.tiny,
+    fontSize: typography.small,
     fontWeight: "600",
     color: colors.foreground,
   },

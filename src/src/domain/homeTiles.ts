@@ -14,8 +14,10 @@ export type HomeTileKey =
   | "noticeboard"
   | "maintenance"
   | "verification"
+  | "labels"
+  | "events"
   | "progress"
-  | "tournaments";
+  | "games";
 
 export type HomeTileAction = { kind: "route"; path: string };
 
@@ -53,10 +55,14 @@ export interface HomeTileInput {
   maintenancePayments?: number;
   /** The Order verification module is on: run a photo and scan check on an order. */
   verification?: boolean;
+  /** The Label printing module is on. */
+  labels?: boolean;
+  /** The Events module is on. */
+  events?: boolean;
   /** Gamification is on for this person. */
   progress: boolean;
-  /** The Tournaments module is on: see tournaments and the leaderboard, run them where allowed. */
-  tournaments?: boolean;
+  /** The Games module is on: see games and the leaderboard, run them where allowed. */
+  games?: boolean;
 }
 
 /** The tiles for the bottom of a staff home screen, in the order they are drawn. */
@@ -162,6 +168,24 @@ export function homeTiles(input: HomeTileInput): HomeTile[] {
       hint: "Photos and scans",
     });
   }
+  if (input.labels) {
+    tiles.push({
+      key: "labels",
+      label: "Print labels",
+      icon: "pricetag-outline",
+      action: { kind: "route", path: "/labels" },
+      hint: "Prep and use-by",
+    });
+  }
+  if (input.events) {
+    tiles.push({
+      key: "events",
+      label: "Events",
+      icon: "flag-outline",
+      action: { kind: "route", path: "/events" },
+      hint: "Where and when",
+    });
+  }
   if (input.progress) {
     tiles.push({
       key: "progress",
@@ -170,12 +194,12 @@ export function homeTiles(input: HomeTileInput): HomeTile[] {
       action: { kind: "route", path: "/progress" },
     });
   }
-  if (input.tournaments) {
+  if (input.games) {
     tiles.push({
-      key: "tournaments",
-      label: "Tournaments",
+      key: "games",
+      label: "Games",
       icon: "trophy-outline",
-      action: { kind: "route", path: "/tournaments" },
+      action: { kind: "route", path: "/games" },
       hint: "Pool tables",
     });
   }

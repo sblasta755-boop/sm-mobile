@@ -17,6 +17,7 @@ import { CardDecoration } from "@/components/CardDecoration";
 import { Button } from "@/components/Button";
 import { useMyProgress } from "@/components/ProgressCard";
 import { useUpcomingBooking } from "@/components/UpcomingBookingCard";
+import { PrepLink } from "@/components/PrepLink";
 import { TodayCard } from "@/components/TodayCard";
 import { ActionTiles } from "@/components/ActionTiles";
 import { ActiveFiltersBar } from "@/components/ActiveFiltersBar";
@@ -25,8 +26,9 @@ import { focusTasks } from "@/domain/todayFocus";
 import { homeTaskView } from "@/domain/homeTasks";
 import { homeTiles } from "@/domain/homeTiles";
 import { useLeaveOn } from "@/features/leave";
-import { useTournamentsOn } from "@/features/tournaments";
+import { useGamesOn } from "@/features/games";
 import { useNoticeboardOn, useNoticesUnread } from "@/features/noticeboard";
+import { useEventsOn } from "@/features/events";
 import {
   useMaintenanceOn,
   useMaintenancePayments,
@@ -43,14 +45,13 @@ import {
   ApiError,
   clockIn as clockInRequest,
   clockOut as clockOutRequest,
-} from "@/api/client";
+ fileUrl } from "@/api/client";
 import {
   GeofenceMapSheet,
   asGeofenceDetail,
   type GeofenceDetail,
 } from "@/components/GeofenceMapSheet";
 import { getCurrentCoords } from "@/services/geolocation";
-import { fileUrl } from "@/api/client";
 import { useStaffRole } from "@/features/roles";
 import { useCanOpenStock } from "@/features/stock";
 import { useSmartClean } from "@/features/store";
@@ -85,12 +86,14 @@ export default function HomeScreen() {
   const hasIncidents = useHasModule("incidents");
   const scheduleOn = useScheduleOn();
   const leaveOn = useLeaveOn();
-  const tournamentsOn = useTournamentsOn();
+  const gamesOn = useGamesOn();
   const noticeboardOn = useNoticeboardOn();
+  const eventsOn = useEventsOn();
   const noticesUnread = useNoticesUnread(noticeboardOn);
   const maintenanceOn = useMaintenanceOn();
   // Opt-in module: only once bootstrap says it is on (useHasModule would fail open).
   const verificationOn = useModules().has("verification");
+  const labelsOn = useModules().has("labels");
   const maintenancePayments = useMaintenancePayments();
   const nextBooking = useUpcomingBooking();
   const progress = useMyProgress();
@@ -377,6 +380,8 @@ export default function HomeScreen() {
         </Pressable>
       )}
 
+      <PrepLink />
+
       <TodayCard
         done={done}
         total={myTasks.length}
@@ -406,9 +411,11 @@ export default function HomeScreen() {
           noticesUnread,
           maintenance: maintenanceOn,
           verification: verificationOn,
+          labels: labelsOn,
+          events: eventsOn,
           maintenancePayments,
           progress: !!progress,
-          tournaments: tournamentsOn,
+          games: gamesOn,
         }).map((tile) => ({
           key: tile.key,
           label: tile.label,

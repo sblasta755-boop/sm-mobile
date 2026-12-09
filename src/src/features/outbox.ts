@@ -11,6 +11,8 @@ let items: OutboxMutation[] = [];
 let loaded = false;
 let loading: Promise<void> | null = null;
 const listeners = new Set<() => void>();
+// Ids discarded in this session: a late update (a retry finishing) must not bring them back.
+const removed = new Set<string>();
 
 const emit = () => listeners.forEach((l) => l());
 
@@ -78,6 +80,7 @@ export async function enqueueMutation(input: {
 }
 
 export async function updateMutation(id: string, patch: Partial<OutboxMutation>) {
+  if (removed.has(id)) return;
   items = items.map((m) => (m.id === id ? { ...m, ...patch } : m));
   emit();
   // "Sending" is not worth a disk write: a restart reverts it to pending anyway.
@@ -86,6 +89,7 @@ export async function updateMutation(id: string, patch: Partial<OutboxMutation>)
 }
 
 export async function removeMutation(id: string) {
+  removed.add(id);
   items = items.filter((m) => m.id !== id);
   emit();
   await persist();

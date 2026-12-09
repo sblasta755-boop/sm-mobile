@@ -23,7 +23,7 @@ const cached = (over: Partial<CachedLayout> = {}): CachedLayout => ({
 });
 const server = (rev: number, locked = false) => ({ layout: stored([{ id: "sites", visible: true }]), rev, locked });
 
-const OPERATIONS = ["attendance_now", "approvals", "site_pulse", "maintenance", "stock_alerts", "leave_today", "compliance_reviews", "noticeboard", "device_battery"];
+const OPERATIONS = ["attendance_now", "approvals", "site_pulse", "maintenance", "stock_alerts", "leave_today", "compliance_reviews", "noticeboard", "device_battery", "tables_now", "table_requests", "table_ratings"];
 
 test("today's screen is today's eight cards in today's order, with the operations cards waiting after them", () => {
   expect(ids(defaultCards())).toEqual(PHONE_CARDS.map((c) => c.id));
@@ -82,7 +82,7 @@ describe("arranging", () => {
     const start = defaultCards();
     expect(ids(moveCard(start, "summary", -1))[0]).toBe("summary");
     expect(moveCard(start, "clock", -1)).toBe(start);
-    expect(moveCard(start, "device_battery", 1)).toBe(start); // the last card
+    expect(moveCard(start, "table_ratings", 1)).toBe(start); // the last card
     expect(moveCard(start, "nope", 1)).toBe(start);
   });
   test("will not hide the last visible card", () => {
@@ -150,7 +150,7 @@ describe("the Custom home", () => {
   test("defaults to an operations-focused home, with the task cards waiting to be added", () => {
     const d = defaultCustom();
     expect(d.cards.filter((c) => c.visible).map((c) => c.id)).toEqual(["attendance_now", "approvals", "attention", "site_pulse", "maintenance", "stock_alerts", "incidents"]);
-    expect(d.cards.filter((c) => !c.visible).map((c) => c.id)).toEqual(["on_shift", "completion", "flow", "activity_map", "quality", "open_tasks", "corrective_actions", "leave_today", "compliance_reviews", "noticeboard", "device_battery"]);
+    expect(d.cards.filter((c) => !c.visible).map((c) => c.id)).toEqual(["on_shift", "completion", "flow", "activity_map", "quality", "open_tasks", "corrective_actions", "leave_today", "compliance_reviews", "noticeboard", "device_battery", "tables_now", "table_requests", "table_ratings"]);
     expect(isDefaultCustom(d)).toBe(true);
   });
 

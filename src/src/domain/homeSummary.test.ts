@@ -1,4 +1,4 @@
-import { EMPTY_SUMMARY, STALE_AFTER_MS, agoText, applyAnswer, blockStatus, blocksNeeded, isStale, operationsAvailable, parseSummaryState } from "./homeSummary";
+import { EMPTY_SUMMARY, STALE_AFTER_MS, agoText, applyAnswer, blockStatus, blocksNeeded, isStale, operationsAvailable, parseSummaryState, requestKindLabel, waitText } from "./homeSummary";
 
 describe("which blocks the visible cards need", () => {
   test("asks only for what is on screen, once each", () => {
@@ -71,5 +71,24 @@ describe("the later cards map to their own blocks", () => {
     const left = () => "omitted" as const;
     for (const id of ["leave_today", "compliance_reviews", "noticeboard", "device_battery"]) expect(operationsAvailable(id, left, true)).toBe(false);
     expect(blocksNeeded(["leave_today", "compliance_reviews", "noticeboard", "device_battery"])).toEqual(["leave", "compliance", "noticeboard", "devices"]);
+    // The three table cards share one block, asked for once.
+    expect(blocksNeeded(["tables_now", "table_requests", "table_ratings"])).toEqual(["tables"]);
+    expect(operationsAvailable("tables_now", (b) => (b === "tables" ? "omitted" : "ready"), true)).toBe(false);
+    expect(operationsAvailable("table_ratings", () => "ready", true)).toBe(true);
+  });
+});
+
+describe("table card text", () => {
+  it("says how long a guest has waited", () => {
+    expect(waitText(0)).toBe("0 min");
+    expect(waitText(12)).toBe("12 min");
+    expect(waitText(65)).toBe("1h 05m");
+    expect(waitText(-3)).toBe("0 min");
+  });
+  it("names the kinds of request", () => {
+    expect(requestKindLabel("bill")).toBe("Bill");
+    expect(requestKindLabel("assistance")).toBe("Needs help");
+    expect(requestKindLabel("complaint")).toBe("Complaint");
+    expect(requestKindLabel("other")).toBe("other");
   });
 });

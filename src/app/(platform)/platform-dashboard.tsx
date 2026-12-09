@@ -139,6 +139,19 @@ export default function PlatformDashboard() {
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
       </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Sign-in analytics"
+        onPress={() => router.push("/platform-logins" as never)}
+        style={[styles.card, { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginBottom: spacing.md }]}
+      >
+        <Ionicons name="log-in-outline" size={20} color={colors.primary} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.orgName}>Sign-ins</Text>
+          <Text style={styles.sub}>Who signs in, failed attempts, devices and places</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
+      </Pressable>
       {error ? (
         <View style={[styles.card, { borderColor: colors.destructive }]}>
           <Text style={{ color: colors.destructive }}>{error}</Text>

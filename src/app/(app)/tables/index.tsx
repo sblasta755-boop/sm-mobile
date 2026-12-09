@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { router } from "expo-router";
 import { AccessibilityInfo, ActivityIndicator, Animated, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
 import { Screen } from "@/components/Screen";
-import { Card } from "@/components/Card";
 import { StatusBadge } from "@/components/StatusBadge";
 import { useSmartClean } from "@/features/store";
 import { attendTableSession, claimTableSession, getPendingTableOrders, listTableSessions } from "@/api/client";
 import { elapsedLabel, riskLabel, sortByRisk, startedLabel } from "@/features/tableRisk";
-import { Button } from "@/components/Button";
+import { splitBlockedMessage } from "@/features/tableSplit";
+import { SplitPartsPicker } from "@/components/SplitPartsPicker";
+import { WaitingTables } from "@/components/WaitingTables";
+import type { SplitPart } from "@/features/splitRequests";
 import type { PendingTableOrder, TableSession } from "@/types/smartclean";
 import { colors, radius, shadows, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
@@ -38,6 +41,8 @@ export default function TablesScreen() {
   const [claiming, setClaiming] = useState(false);
   const [claimCode, setClaimCode] = useState("");
   const [error, setError] = useState<string | null>(null);
+  // A typed code that hit a table split into parts: choose a part.
+  const [parts, setParts] = useState<{ value: string; sections: SplitPart[] } | null>(null);
   const [waitingOrders, setWaitingOrders] = useState<PendingTableOrder[]>([]);
 
   const load = useCallback(async () => {
@@ -78,10 +83,14 @@ export default function TablesScreen() {
       if (!state.accessToken || !value.trim()) return;
       setClaiming(true);
       setError(null);
+      setParts(null);
       try {
         const result = await claimTableSession(state.accessToken, { value: value.trim().toUpperCase() });
         if (result.blocked) {
-          setError(result.blockedReason ?? "This table is occupied");
+          setError(result.sections?.length ? splitBlockedMessage(result.sections) : (result.blockedReason ?? "This table is occupied"));
+          if (result.sections?.length) {
+            setParts({ value: value.trim().toUpperCase(), sections: result.sections });
+          }
           return;
         }
         if (result.takeoverOffered) {
@@ -132,24 +141,48 @@ export default function TablesScreen() {
   return (
     <Screen title="My Tables">
       {waitingOrders.length > 0 && <WaitingOrders orders={waitingOrders} />}
-      <Card style={styles.claimCard}>
-        <View style={styles.claimTop}>
-          <View style={styles.claimIcon}>
-            <Ionicons name="qr-code-outline" size={22} color={colors.primary} />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Scan table QR to claim a table"
+        onPress={() => router.push("/scan")}
+        style={({ pressed }) => [styles.heroWrap, pressed && styles.pressed]}
+      >
+        <LinearGradient
+          colors={[colors.primary, `${colors.primary}B3`]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.hero}
+        >
+          <View style={styles.heroGlow} pointerEvents="none" />
+          <View style={styles.heroIcon}>
+            <Ionicons name="qr-code-outline" size={24} color={colors.primaryForeground} />
           </View>
           <View style={styles.claimCopy}>
-            <Text style={styles.claimTitle}>Claim a table</Text>
-            <Text style={styles.claimHint}>Scan the QR on the table to start serving it.</Text>
+            <Text style={styles.heroTitle}>Claim a table</Text>
+            <Text style={styles.heroHint}>Scan the QR on the table to start serving it</Text>
           </View>
-        </View>
-        <Button onPress={() => router.push("/scan")}>Scan table QR</Button>
-        {error && <Text style={styles.errorText}>{error}</Text>}
-      </Card>
+          <View style={styles.heroCta}>
+            <Ionicons name="scan" size={18} color={colors.primary} />
+          </View>
+        </LinearGradient>
+      </Pressable>
+      {state.accessToken ? <WaitingTables token={state.accessToken} /> : null}
+      {error && <Text style={styles.errorText}>{error}</Text>}
+      {parts && state.accessToken ? (
+        <SplitPartsPicker
+          token={state.accessToken}
+          value={parts.value}
+          parts={parts.sections}
+          onOpen={(sessionId) => router.push({ pathname: "/tables/[sessionId]", params: { sessionId } })}
+        />
+      ) : null}
 
       {!loading && (
         <View style={styles.stats}>
           <Stat label="Open" value={active.length} />
+          <View style={styles.statDivider} />
           <Stat label="Need attention" value={needAttention} tone={needAttention > 0 ? "danger" : undefined} />
+          <View style={styles.statDivider} />
           <Stat label="Requests" value={pendingTotal} tone={pendingTotal > 0 ? "primary" : undefined} />
         </View>
       )}
@@ -158,7 +191,7 @@ export default function TablesScreen() {
         <ActivityIndicator style={styles.loader} color={colors.primary} />
       ) : (
         <View style={{ opacity: refreshing ? 0.6 : 1 }}>
-          <Text style={styles.sectionTitle}>Active ({active.length})</Text>
+          <SectionHeader title="Active" count={active.length} />
           {active.length === 0 && (
             <View style={styles.empty}>
               <Ionicons name="restaurant-outline" size={28} color={colors.mutedForeground} />
@@ -166,16 +199,31 @@ export default function TablesScreen() {
               <Text style={styles.emptyText}>Scan a table's QR above and it will show up here.</Text>
             </View>
           )}
-          {active.map((session) => (
-            <SessionRow key={session.id} session={session} onAttend={attend} />
+          {active.map((session, index) => (
+            <FadeIn key={session.id} index={index}>
+              <SessionRow session={session} onAttend={attend} />
+            </FadeIn>
           ))}
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="See the full history of tables you served"
+            onPress={() => router.push("/tables/history")}
+            style={({ pressed }) => [styles.historyLink, pressed && styles.pressed]}
+          >
+            <Ionicons name="time-outline" size={18} color={colors.primary} />
+            <Text style={styles.historyLinkText}>Table history</Text>
+            <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} />
+          </Pressable>
 
           {ended.length > 0 && (
             <>
-              <Text style={styles.sectionTitle}>Recently ended</Text>
-              {ended.map((session) => (
-                <SessionRow key={session.id} session={session} />
-              ))}
+              <SectionHeader title="Recently ended" />
+              <View style={styles.endedGroup}>
+                {ended.map((session, index) => (
+                  <EndedRow key={session.id} session={session} divider={index > 0} />
+                ))}
+              </View>
             </>
           )}
         </View>
@@ -270,6 +318,50 @@ function WaitingOrders({ orders }: { orders: PendingTableOrder[] }) {
   );
 }
 
+function SectionHeader({ title, count }: { title: string; count?: number }) {
+  return (
+    <View style={styles.sectionHead}>
+      <Text style={styles.sectionTitle}>{title}</Text>
+      {count !== undefined && (
+        <View style={styles.sectionCount}>
+          <Text style={styles.sectionCountText}>{count}</Text>
+        </View>
+      )}
+    </View>
+  );
+}
+
+/** Soft fade and rise as a card appears; skipped when the phone asks for reduced motion. */
+function FadeIn({ index, children }: { index: number; children: ReactNode }) {
+  const value = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let cancelled = false;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduce) => {
+        if (cancelled) return;
+        if (reduce) {
+          value.setValue(1);
+          return;
+        }
+        Animated.timing(value, { toValue: 1, duration: 260, delay: Math.min(index, 6) * 45, useNativeDriver: true }).start();
+      })
+      .catch(() => value.setValue(1));
+    return () => {
+      cancelled = true;
+    };
+  }, [value, index]);
+  return (
+    <Animated.View
+      style={{
+        opacity: value,
+        transform: [{ translateY: value.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) }],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
 function Stat({ label, value, tone }: { label: string; value: number; tone?: "danger" | "primary" }) {
   return (
     <View style={styles.stat}>
@@ -287,71 +379,105 @@ function Stat({ label, value, tone }: { label: string; value: number; tone?: "da
   );
 }
 
+function EndedRow({ session, divider }: { session: TableSession; divider: boolean }) {
+  const unanswered = session.requests.filter((r) => !r.acknowledgedAt).length;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${session.locationName ?? "Table"}, ended ${startedLabel(session.startedAt)}`}
+      onPress={() => router.push(`/tables/${session.id}`)}
+      style={({ pressed }) => [styles.endedRow, divider && styles.endedDivider, pressed && styles.endedPressed]}
+    >
+      <View style={styles.endedTile}>
+        <Text style={styles.endedTileText} numberOfLines={1} adjustsFontSizeToFit>
+          {session.locationName ?? "Table"}
+        </Text>
+      </View>
+      <View style={styles.endedMain}>
+        <Text style={styles.endedTitle}>{startedLabel(session.startedAt)}</Text>
+        {unanswered > 0 && (
+          <Text style={styles.rowSub}>
+            {unanswered} request{unanswered === 1 ? "" : "s"} unanswered
+          </Text>
+        )}
+      </View>
+      <Text style={styles.endedLabel}>Ended</Text>
+      <Ionicons name="chevron-forward" size={16} color={colors.mutedForeground} />
+    </Pressable>
+  );
+}
+
 function SessionRow({ session, onAttend }: { session: TableSession; onAttend?: (sessionId: string) => Promise<void> }) {
   const risk = riskLabel(session.riskLevel);
-  const ended = session.status === "ended";
-  const tone = session.status === "bill_requested" ? "warning" : ended ? "muted" : "success";
-  const label = session.status === "bill_requested" ? "Bill requested" : ended ? "Ended" : "Active";
+  const tone = session.status === "bill_requested" ? "warning" : "success";
+  const label = session.status === "bill_requested" ? "Bill requested" : "Active";
   const pendingRequests = session.requests.filter((r) => !r.acknowledgedAt);
   const riskColor = session.riskLevel === "at_risk" ? colors.destructive : colors.warning;
-  const accent = ended ? colors.border : risk ? riskColor : colors.success;
-
-  if (ended) {
-    return (
-      <Pressable onPress={() => router.push(`/tables/${session.id}`)} style={styles.endedRow}>
-        <View style={styles.endedMain}>
-          <Text style={styles.endedTitle}>{session.locationName ?? "Table"}</Text>
-          <Text style={styles.rowSub}>
-            {startedLabel(session.startedAt)}
-            {pendingRequests.length > 0 ? ` · ${pendingRequests.length} request${pendingRequests.length === 1 ? "" : "s"} unanswered` : ""}
-          </Text>
-        </View>
-        <StatusBadge tone={tone} label={label} />
-      </Pressable>
-    );
-  }
+  const accent = risk ? riskColor : colors.success;
+  const open = () => router.push(`/tables/${session.id}`);
 
   return (
-    <Pressable onPress={() => router.push(`/tables/${session.id}`)}>
-      <Card style={styles.row} padded={false}>
-        <View style={[styles.accent, { backgroundColor: accent }]} />
-        <View style={styles.rowBody}>
-          <View style={styles.rowHeader}>
-            <Text style={styles.rowTitle}>{session.locationName ?? "Table"}</Text>
-            <StatusBadge tone={tone} label={label} />
-          </View>
-          <View style={styles.metaRow}>
-            <Ionicons name="time-outline" size={14} color={colors.mutedForeground} />
-            <Text style={styles.rowSub}>
-              Open {elapsedLabel(session.startedAt)} · since {startedLabel(session.startedAt)}
-              {session.customerJoinedAt ? " · Guest joined" : ""}
+    <View style={[styles.card, risk && { borderColor: `${riskColor}55` }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${session.locationName ?? "Table"}, ${label}${risk ? `, ${risk}` : ""}`}
+        onPress={open}
+        style={({ pressed }) => [styles.cardMain, pressed && styles.pressed]}
+      >
+        <View style={styles.cardTop}>
+          <View style={[styles.tableTile, { backgroundColor: `${accent}1F` }]}>
+            <Text style={[styles.tableTileText, { color: risk ? riskColor : colors.foreground }]} numberOfLines={1} adjustsFontSizeToFit>
+              {session.locationName ?? "Table"}
             </Text>
           </View>
-          {risk && (
-            <View style={[styles.riskBox, { backgroundColor: `${riskColor}1A` }]}>
-              <Ionicons name="alert-circle" size={16} color={riskColor} />
-              <View style={styles.riskCopy}>
-                <Text style={[styles.riskText, { color: riskColor }]}>{risk}</Text>
-                {session.riskReasons?.[0] ? <Text style={styles.riskReason}>{session.riskReasons[0]}</Text> : null}
-              </View>
-            </View>
-          )}
-          {pendingRequests.length > 0 && (
-            <View style={styles.pendingChip}>
-              <Ionicons name="notifications" size={13} color={colors.primary} />
-              <Text style={styles.pendingText}>
-                {pendingRequests.length} pending request{pendingRequests.length === 1 ? "" : "s"}
+          <View style={styles.cardCopy}>
+            {session.tableNickname ? (
+              <Text style={styles.nickname} numberOfLines={1}>
+                {session.tableNickname}
+              </Text>
+            ) : null}
+            <StatusBadge tone={tone} label={label} />
+            <View style={styles.metaRow}>
+              <Ionicons name="time-outline" size={13} color={colors.mutedForeground} />
+              <Text style={styles.rowSub} numberOfLines={2}>
+                Open {elapsedLabel(session.startedAt)} · since {startedLabel(session.startedAt)}
+                {session.customerJoinedAt ? " · Guest joined" : ""}
               </Text>
             </View>
-          )}
-          {risk && onAttend && (
-            <Button variant="outline" fullWidth={false} onPress={() => onAttend(session.id)}>
-              I&apos;ve been to this table
-            </Button>
-          )}
+          </View>
+          <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
         </View>
-      </Card>
-    </Pressable>
+
+        {risk && (
+          <View style={[styles.riskBox, { backgroundColor: `${riskColor}14` }]}>
+            <Ionicons name="alert-circle" size={16} color={riskColor} />
+            <View style={styles.riskCopy}>
+              <Text style={[styles.riskText, { color: riskColor }]}>{risk}</Text>
+              {session.riskReasons?.[0] ? <Text style={styles.riskReason}>{session.riskReasons[0]}</Text> : null}
+            </View>
+          </View>
+        )}
+        {pendingRequests.length > 0 && (
+          <View style={styles.pendingChip}>
+            <Ionicons name="notifications" size={13} color={colors.primary} />
+            <Text style={styles.pendingText}>
+              {pendingRequests.length} pending request{pendingRequests.length === 1 ? "" : "s"}
+            </Text>
+          </View>
+        )}
+      </Pressable>
+
+      {risk && onAttend && (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => onAttend(session.id)}
+          style={({ pressed }) => [styles.attend, pressed && styles.endedPressed]}
+        >
+          <Ionicons name="checkmark-circle-outline" size={18} color={colors.primary} />
+          <Text style={styles.attendText}>I&apos;ve been to this table</Text>
+        </Pressable>
+      )}
+    </View>
   );
 }
 
@@ -436,41 +562,104 @@ const styles = themedStyles(() => StyleSheet.create({
   ordersAgeLate: { backgroundColor: colors.warningSoft },
   ordersAgeText: { fontSize: typography.small, fontWeight: "600", color: colors.mutedForeground },
   ordersAgeTextLate: { color: colors.warningForeground },
-  claimCard: { marginBottom: spacing.md, gap: spacing.md },
-  claimTop: { flexDirection: "row", alignItems: "center", gap: spacing.md },
-  claimIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: radius.lg,
+  pressed: { opacity: 0.85, transform: [{ scale: 0.975 }] },
+  heroWrap: {
+    marginBottom: spacing.md,
+    borderRadius: radius.xl + 6,
+    ...shadows.raised,
+    shadowColor: colors.primary,
+    shadowOpacity: 0.28,
+  },
+  hero: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.md,
+    padding: spacing.lg,
+    borderRadius: radius.xl + 6,
+    overflow: "hidden",
+  },
+  heroGlow: {
+    position: "absolute",
+    top: -60,
+    right: -40,
+    width: 180,
+    height: 180,
+    borderRadius: 90,
+    backgroundColor: "rgba(255,255,255,0.14)",
+  },
+  heroIcon: {
+    width: 48,
+    height: 48,
+    borderRadius: radius.xl,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: `${colors.primary}1A`,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.3)",
+  },
+  heroTitle: { fontSize: typography.h1, fontWeight: "800", color: colors.primaryForeground, letterSpacing: -0.2 },
+  heroHint: { fontSize: typography.small, color: colors.primaryForeground, opacity: 0.85 },
+  heroCta: {
+    width: 40,
+    height: 40,
+    borderRadius: radius.round,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.primaryForeground,
   },
   claimCopy: { flex: 1, gap: 2 },
-  claimTitle: { fontSize: typography.body, fontWeight: "700", color: colors.foreground },
-  claimHint: { fontSize: typography.small, color: colors.mutedForeground },
-  errorText: { fontSize: typography.small, color: colors.destructive },
-  stats: { flexDirection: "row", gap: spacing.sm, marginBottom: spacing.xs },
-  stat: {
-    flex: 1,
+  errorText: { fontSize: typography.small, color: colors.destructive, marginBottom: spacing.sm },
+  stats: {
+    flexDirection: "row",
     alignItems: "center",
-    paddingVertical: spacing.sm,
-    borderRadius: radius.lg,
+    paddingVertical: spacing.lg,
+    borderRadius: radius.xl + 6,
     borderWidth: 1,
     borderColor: colors.border,
     backgroundColor: colors.card,
   },
-  statValue: { fontSize: typography.title, fontWeight: "800", color: colors.foreground },
+  stat: { flex: 1, alignItems: "center", gap: 2 },
+  statDivider: { width: 1, height: 28, backgroundColor: colors.border },
+  statValue: { fontSize: 28, letterSpacing: -0.5, fontWeight: "800", color: colors.foreground, fontVariant: ["tabular-nums"] },
   statLabel: { fontSize: typography.tiny, color: colors.mutedForeground, fontWeight: "600" },
   loader: { marginTop: spacing.xl },
+  historyLink: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    minHeight: 48,
+    marginTop: spacing.lg,
+    paddingHorizontal: spacing.md,
+    borderRadius: radius.xl,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+  },
+  historyLinkText: { flex: 1, fontSize: typography.body, fontWeight: "600", color: colors.foreground },
+  sectionHead: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: spacing.sm,
+    marginTop: spacing.xl,
+    marginBottom: spacing.sm,
+    paddingHorizontal: spacing.xs,
+  },
   sectionTitle: {
     fontSize: typography.tiny,
     fontWeight: "700",
     textTransform: "uppercase",
+    letterSpacing: 1.2,
     color: colors.mutedForeground,
-    marginTop: spacing.lg,
-    marginBottom: spacing.sm,
   },
+  sectionCount: {
+    minWidth: 20,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+    borderRadius: radius.round,
+    alignItems: "center",
+    backgroundColor: colors.muted,
+  },
+  sectionCountText: { fontSize: typography.tiny, fontWeight: "700", color: colors.mutedForeground },
   empty: {
     alignItems: "center",
     gap: spacing.xs,
@@ -482,14 +671,31 @@ const styles = themedStyles(() => StyleSheet.create({
   },
   emptyTitle: { fontSize: typography.body, fontWeight: "600", color: colors.foreground },
   emptyText: { fontSize: typography.small, color: colors.mutedForeground, textAlign: "center" },
-  row: { marginBottom: spacing.sm, flexDirection: "row" },
-  accent: { width: 5 },
-  rowBody: { flex: 1, padding: spacing.md, gap: spacing.sm },
-  rowHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  rowTitle: { fontSize: typography.h1, fontWeight: "800", color: colors.foreground, textTransform: "capitalize" },
-  metaRow: { flexDirection: "row", alignItems: "center", gap: 6 },
+  card: {
+    marginBottom: spacing.md,
+    borderRadius: radius.xl + 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    overflow: "hidden",
+    ...shadows.card,
+  },
+  cardMain: { padding: spacing.lg, gap: spacing.md },
+  cardTop: { flexDirection: "row", alignItems: "center", gap: spacing.md },
+  tableTile: {
+    minWidth: 58,
+    height: 58,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.xl,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tableTileText: { fontSize: typography.title, fontWeight: "800", textTransform: "capitalize" },
+  cardCopy: { flex: 1, gap: 6 },
+  nickname: { fontSize: typography.h2, fontWeight: "800", color: colors.foreground },
+  metaRow: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   rowSub: { flexShrink: 1, fontSize: typography.small, color: colors.mutedForeground },
-  riskBox: { flexDirection: "row", gap: spacing.sm, padding: spacing.sm, borderRadius: radius.md },
+  riskBox: { flexDirection: "row", gap: spacing.sm, padding: spacing.sm, borderRadius: radius.lg },
   riskCopy: { flex: 1, gap: 2 },
   riskText: { fontSize: typography.small, fontWeight: "700" },
   riskReason: { fontSize: typography.small, color: colors.foreground },
@@ -504,20 +710,44 @@ const styles = themedStyles(() => StyleSheet.create({
     backgroundColor: `${colors.primary}1A`,
   },
   pendingText: { fontSize: typography.small, color: colors.primary, fontWeight: "700" },
+  attend: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    minHeight: 46,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  attendText: { fontSize: typography.body, fontWeight: "700", color: colors.primary },
+  endedGroup: {
+    borderRadius: radius.xl + 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    overflow: "hidden",
+  },
   endedRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: spacing.md,
-    minHeight: 52,
+    minHeight: 56,
     paddingVertical: spacing.sm,
     paddingHorizontal: spacing.md,
-    marginBottom: spacing.xs,
-    borderRadius: radius.lg,
-    borderWidth: 1,
-    borderColor: colors.border,
-    backgroundColor: colors.card,
-    opacity: 0.85,
   },
+  endedDivider: { borderTopWidth: 1, borderTopColor: colors.border },
+  endedPressed: { backgroundColor: colors.accent },
+  endedTile: {
+    minWidth: 38,
+    height: 38,
+    paddingHorizontal: spacing.sm,
+    borderRadius: radius.md,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: colors.muted,
+  },
+  endedTileText: { fontSize: typography.body, fontWeight: "800", color: colors.mutedForeground, textTransform: "capitalize" },
   endedMain: { flex: 1, gap: 2 },
-  endedTitle: { fontSize: typography.body, fontWeight: "600", color: colors.foreground, textTransform: "capitalize" },
+  endedTitle: { fontSize: typography.body, fontWeight: "600", color: colors.foreground },
+  endedLabel: { fontSize: typography.small, color: colors.mutedForeground },
 }));

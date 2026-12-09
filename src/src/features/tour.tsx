@@ -79,7 +79,7 @@ const TILE_COPY: Record<string, { title: string; body: string }> = {
   schedule: { title: "Schedule", body: "Where and when people are booked, with a map of the sites." },
   leave: { title: "Leave", body: "Ask for time off, or approve requests, and see the holiday calendar." },
   progress: { title: "My progress", body: "Your score, streak and how you are doing against your goals." },
-  report: { title: "Management report", body: "Make a PDF report of how your sites are doing." },
+  report: { title: "Reports", body: "Make PDF reports of how your sites are doing." },
   payruns: { title: "Pay runs", body: "Work out pay from approved attendance, with a PDF and a spreadsheet." },
   overtime: { title: "Overtime", body: "Staff still on site after their shift ask here; you decide." },
   board: { title: "Task board", body: "Every task on one board, by status. Drag work along as it moves." },

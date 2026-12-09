@@ -120,8 +120,8 @@ export function AppearanceBlock() {
   );
 }
 
-/** A row that opens the reports. Management go straight to the management report; staff see the list of reports
- * they were given, and nothing at all if they were given none that has a screen on the phone. */
+/** A row that opens the reports. Everyone opens the reports list (management see every report, staff the ones
+ * they were given), and nothing at all if they were given none that has a screen on the phone. */
 export function ReportsRow() {
   const { currentUser } = useSmartClean();
   const canMakeReports = useCanMakeReports();
@@ -133,7 +133,7 @@ export function ReportsRow() {
       icon="document-text-outline"
       title="Reports"
       sub={canMakeReports ? "Download management reports as PDF" : "The reports you have been given"}
-      onPress={() => router.push((canMakeReports ? "/management-report" : "/my-reports") as never)}
+      onPress={() => router.push("/my-reports" as never)}
     />
   );
 }

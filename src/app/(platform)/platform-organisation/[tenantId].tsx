@@ -13,6 +13,8 @@ import { useSmartClean } from "@/features/store";
 import {
   fetchOnboardingQrSvg,
   getOnboardingStatus,
+  deletePlatformOrganisation,
+  downloadOrganisationArchive,
   getPlatformOrganisation,
   listPlatformSites,
   reopenOnboardingCode,
@@ -26,6 +28,7 @@ import {
 import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 import type { StatusTone } from "@/theme";
 import { appAlert } from "@/components/Dialog";
+import * as Sharing from "expo-sharing";
 
 const STATUS_TONE: Record<string, StatusTone> = {
   trialing: "info",
@@ -173,6 +176,9 @@ export default function PlatformOrganisationDetail() {
   }
 
   const [reasonOpen, setReasonOpen] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteName, setDeleteName] = useState("");
+  const [deleteReason, setDeleteReason] = useState("");
   const [reason, setReason] = useState("");
   const status = organisation?.subscription?.status ?? "none";
   const neverExpires = !!organisation?.subscription && !organisation.subscription.currentPeriodEnd;
@@ -444,6 +450,42 @@ export default function PlatformOrganisationDetail() {
         >
           {suspended ? "Reactivate" : "Suspend"}
         </Button>
+        <Button
+          variant="destructive"
+          onPress={() => {
+            setDeleteName("");
+            setDeleteReason("");
+            setDeleteOpen(true);
+          }}
+        >
+          Delete organisation
+        </Button>
+        <Button
+          variant="outline"
+          loading={busy}
+          onPress={() => {
+            void (async () => {
+              setBusy(true);
+              try {
+                const uri = await downloadOrganisationArchive(
+                  state.accessToken!,
+                  tenantId!,
+                  `${organisation?.slug ?? "organisation"}-export.zip`,
+                );
+                await Sharing.shareAsync(uri, { mimeType: "application/zip", dialogTitle: "Export organisation" });
+              } catch (err) {
+                appAlert("Could not export", err instanceof Error ? err.message : "Please try again.");
+              } finally {
+                setBusy(false);
+              }
+            })();
+          }}
+        >
+          Export organisation
+        </Button>
+        <Text style={styles.muted}>
+          The export holds personal data and password hashes. Keep the file safe and delete it after importing.
+        </Text>
       </Card>
 
       <Modal visible={reasonOpen} transparent animationType="fade" onRequestClose={() => setReasonOpen(false)}>
@@ -484,6 +526,71 @@ export default function PlatformOrganisationDetail() {
                   }}
                 >
                   Suspend
+                </Button>
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={deleteOpen} transparent animationType="fade" onRequestClose={() => setDeleteOpen(false)}>
+        <View style={styles.reasonBackdrop}>
+          <View style={styles.reasonCard}>
+            <Text style={styles.sectionTitle}>Delete {organisation?.name ?? "organisation"}?</Text>
+            <Text style={styles.muted}>
+              Everyone is signed out and removed, their emails can be used again, and the organisation disappears from
+              every list, report and screen. Nothing in the app can bring it back. To pause it instead, use Suspend.
+            </Text>
+            <TextInput
+              value={deleteName}
+              onChangeText={setDeleteName}
+              placeholder={`Type "${organisation?.name ?? ""}" to confirm`}
+              placeholderTextColor={colors.mutedForeground}
+              autoCapitalize="none"
+              autoCorrect={false}
+              style={styles.reasonInput}
+              accessibilityLabel="Type the organisation's name to confirm"
+            />
+            <TextInput
+              value={deleteReason}
+              onChangeText={setDeleteReason}
+              placeholder="Reason (optional)"
+              placeholderTextColor={colors.mutedForeground}
+              multiline
+              maxLength={500}
+              style={styles.reasonInput}
+              accessibilityLabel="Reason for deleting"
+            />
+            <View style={{ flexDirection: "row", gap: spacing.sm }}>
+              <View style={{ flex: 1 }}>
+                <Button variant="outline" onPress={() => setDeleteOpen(false)}>
+                  Cancel
+                </Button>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Button
+                  variant="destructive"
+                  disabled={
+                    !organisation || deleteName.trim().toLowerCase() !== organisation.name.trim().toLowerCase()
+                  }
+                  loading={busy}
+                  onPress={() => {
+                    setDeleteOpen(false);
+                    // Not run(): that reloads the organisation afterwards, which no longer exists.
+                    void (async () => {
+                      setBusy(true);
+                      try {
+                        await deletePlatformOrganisation(state.accessToken!, tenantId!, deleteName, deleteReason);
+                        router.replace("/platform-organisations");
+                      } catch (err) {
+                        appAlert("Could not delete the organisation", err instanceof Error ? err.message : "Please try again.");
+                      } finally {
+                        setBusy(false);
+                      }
+                    })();
+                  }}
+                >
+                  Delete
                 </Button>
               </View>
             </View>

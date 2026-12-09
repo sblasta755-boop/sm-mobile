@@ -23,6 +23,23 @@ export function rankLabel(rank: number | null, of: number): string {
   return `${ordinal(rank)} of ${of}`;
 }
 
+export const EVERYONE = "everyone";
+
+export const EVERYONE_NOTE =
+  "Everyone compares each person with the best in their own role, out of 100, so different jobs can be compared fairly.";
+
+/** The rows for one view of the leaderboard, best first, with `rank` being the position in that view. */
+export function boardView<T extends { role: string; rank: number | null; everyoneRank: number | null }>(
+  entries: T[],
+  view: string,
+): T[] {
+  const rows =
+    view === EVERYONE
+      ? entries.map((e) => ({ ...e, rank: e.everyoneRank }))
+      : entries.filter((e) => e.role === view);
+  return [...rows].sort((a, b) => (a.rank ?? Infinity) - (b.rank ?? Infinity));
+}
+
 export const PERIOD_LABEL = { week: "This week", month: "This month" } as const;
 
 /** Every badge, in the order a person is most likely to earn them, so locked ones can be shown. */
@@ -41,7 +58,7 @@ export const ALL_BADGES: { key: string; label: string; description: string }[] =
     {
       key: "streak_7",
       label: "Week streak",
-      description: "Approved work with no rework on 7 days in a row.",
+      description: "Confirmed work with no rework on 7 days in a row.",
     },
     {
       key: "on_time_20",
@@ -51,7 +68,7 @@ export const ALL_BADGES: { key: string; label: string; description: string }[] =
     {
       key: "streak_30",
       label: "Month streak",
-      description: "Approved work with no rework on 30 days in a row.",
+      description: "Confirmed work with no rework on 30 days in a row.",
     },
     {
       key: "quality_star",

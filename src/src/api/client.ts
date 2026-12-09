@@ -1,7 +1,9 @@
 import Constants from "expo-constants";
 import { isDefinitiveRefreshRejection } from "@/domain/refreshRejection";
-import type { VerificationStep, buildAnswers as buildVerificationAnswers } from "@/domain/verification";
-import type {
+import type { TableHistory } from "@/features/tableHistory";
+import type { TableAnalytics } from "@/features/tableAnalytics";
+import type { TableOverview } from "@/features/tableFloor";
+import type { TableSplitRequestRecord ,
   AirbnbTurnover,
   Asset,
   CorrectiveAction,
@@ -36,7 +38,9 @@ import type {
   Task,
   TableRatingSummary,
   TableSession,
+  TableResolve,
   PendingTableOrder,
+  AddItemsMenu, PrepState, PrepTicket,
   TableOrder,
   TableOrderLineDecision,
   TableSessionOrders,
@@ -47,6 +51,17 @@ import type {
   WorkflowSignPayload,
   SiteClosure,
 } from "@/types/smartclean";
+import type { VerificationStep, buildAnswers as buildVerificationAnswers } from "@/domain/verification";
+import type {
+  LabelDraft,
+  LabelPreview,
+  LabelPrintRecord,
+  LabelPrintResult,
+  LabelProduct,
+  LabelProductInput,
+  LabelTemplate,
+  LabelTemplateInput,
+} from "@/domain/labels";
 import { formatTime } from "@/services/formatDateTime";
 
 const extraUrl =
@@ -997,6 +1012,68 @@ export function resolveQr(
 
 // ---- Waiter table sessions ----
 
+/** A waiter asks the waiter who serves a table to share it (split it and give them a part). */
+export function askToSplitTable(accessToken: string, payload: { value: string; section?: string | null }) {
+  return request<TableSplitRequestRecord>(
+    "/table-sessions/split-requests",
+    { method: "POST", body: JSON.stringify({ value: payload.value, section: payload.section ?? undefined }) },
+    accessToken,
+  );
+}
+
+export function getTableSplitRequest(accessToken: string, requestId: string) {
+  return request<TableSplitRequestRecord>(`/table-sessions/split-requests/${encodeURIComponent(requestId)}`, {}, accessToken);
+}
+
+/** The serving waiter's answer: accept splits the table and gives the asker the new part. */
+export function decideTableSplitRequest(accessToken: string, requestId: string, accept: boolean) {
+  return request<TableSplitRequestRecord>(
+    `/table-sessions/split-requests/${encodeURIComponent(requestId)}/decision`,
+    { method: "POST", body: JSON.stringify({ accept }) },
+    accessToken,
+  );
+}
+
+export function cancelTableSplitRequest(accessToken: string, requestId: string) {
+  return request<TableSplitRequestRecord>(
+    `/table-sessions/split-requests/${encodeURIComponent(requestId)}/cancel`,
+    { method: "POST" },
+    accessToken,
+  );
+}
+
+/** Split a table into parts while serving it: `sections` is how many live parts it should have in all (2 to 4). */
+export function splitTableSession(accessToken: string, sessionId: string, sections: number) {
+  return request<TableSession[]>(
+    `/table-sessions/${sessionId}/split`,
+    { method: "POST", body: JSON.stringify({ sections }) },
+    accessToken,
+  );
+}
+
+/** Put a split table back together (only when the other parts are empty and yours). */
+export function mergeTableSession(accessToken: string, sessionId: string) {
+  return request<TableSession>(`/table-sessions/${sessionId}/merge`, { method: "POST" }, accessToken);
+}
+
+/** Give this table, or this part of a split table, to a colleague clocked in at the same site. */
+export function handOverTableSession(accessToken: string, sessionId: string, waiterId: string) {
+  return request<TableSession>(
+    `/table-sessions/${sessionId}/handover`,
+    { method: "POST", body: JSON.stringify({ waiterId }) },
+    accessToken,
+  );
+}
+
+/** The waiters clocked in at a site who could take over a table. */
+export function getTableColleagues(accessToken: string, siteId: string) {
+  return request<{ id: string; name: string | null }[]>(
+    `/table-sessions/colleagues?siteId=${encodeURIComponent(siteId)}`,
+    {},
+    accessToken,
+  );
+}
+
 export function claimTableSession(
   accessToken: string,
   payload: {
@@ -1004,6 +1081,7 @@ export function claimTableSession(
     confirmTakeover?: boolean;
     takeoverReason?: string;
     takeoverNote?: string;
+    section?: string;
   },
 ) {
   return request<TableSessionClaimResult>(
@@ -1019,6 +1097,96 @@ export function listTableSessions(accessToken: string, activeOnly = false) {
     {},
     accessToken,
   );
+}
+
+/** A table a guest is asking from that no waiter has claimed. */
+export interface WaitingTable {
+  locationId: string;
+  name: string;
+  since: string;
+  kinds: string[];
+  respondingByName: string | null;
+  mine: boolean;
+}
+
+export function listWaitingTables(accessToken: string) {
+  return request<WaitingTable[]>("/table-sessions/waiting", {}, accessToken);
+}
+
+/** "I'm going": tells the others. Claiming still needs the table's QR. */
+export function goingToTable(accessToken: string, locationId: string) {
+  return request<{ outcome: string; message: string }>(
+    `/table-sessions/waiting/${encodeURIComponent(locationId)}/going`,
+    { method: "POST" },
+    accessToken,
+  );
+}
+
+export interface LinkedWatch {
+  id: string;
+  name: string;
+  linkedAt: string;
+  lastSeenAt: string | null;
+}
+
+export function listWatches(accessToken: string) {
+  return request<LinkedWatch[]>("/wearables/devices", {}, accessToken);
+}
+
+export function linkWatch(accessToken: string, code: string) {
+  return request<{ linked: boolean; name: string }>(
+    "/wearables/link/approve",
+    { method: "POST", body: JSON.stringify({ code }) },
+    accessToken,
+  );
+}
+
+export function removeWatch(accessToken: string, id: string) {
+  return request<{ removed: boolean }>(`/wearables/devices/${encodeURIComponent(id)}`, { method: "DELETE" }, accessToken);
+}
+
+/** The tables this waiter served in a period, each with its full timeline (newest first). */
+export function getMyTableHistory(
+  accessToken: string,
+  params: { fromDate?: string; toDate?: string } = {},
+) {
+  const query = new URLSearchParams({ limit: "200" });
+  if (params.fromDate) query.set("fromDate", params.fromDate);
+  if (params.toDate) query.set("toDate", params.toDate);
+  return request<TableHistory>(`/table-sessions/history?${query.toString()}`, {}, accessToken);
+}
+
+/** Every open table on the manager's sites, with its risk level and waiter. */
+export function getTableOverview(accessToken: string, siteId?: string) {
+  const suffix = siteId ? `?siteId=${encodeURIComponent(siteId)}` : "";
+  return request<TableOverview>(`/table-sessions/overview${suffix}`, {}, accessToken);
+}
+
+/** Table service analytics for managers and supervisors: volume, speed, ratings, money and menu for a period. */
+export function getTableAnalytics(
+  accessToken: string,
+  params: { fromDate?: string; toDate?: string; siteId?: string } = {},
+) {
+  const query = new URLSearchParams();
+  if (params.fromDate) query.set("fromDate", params.fromDate);
+  if (params.toDate) query.set("toDate", params.toDate);
+  if (params.siteId) query.set("siteId", params.siteId);
+  const suffix = query.toString() ? `?${query.toString()}` : "";
+  return request<TableAnalytics>(`/table-sessions/reports/analytics${suffix}`, {}, accessToken);
+}
+
+/** What a notification about a table should open: its session, or why there is none (unclaimed, with someone else, gone). */
+export async function resolveTable(accessToken: string, ref: string): Promise<TableResolve> {
+  try {
+    return await request<TableResolve>(`/table-sessions/resolve/${encodeURIComponent(ref)}`, {}, accessToken);
+  } catch (error) {
+    // A server that does not have this lookup yet answers a bare "Not Found" (an unknown address, not a missing
+    // table). Open the session the old way so the app keeps working until the server catches up.
+    if (error instanceof ApiError && error.status === 404 && error.message === "Not Found") {
+      return { state: "session", session: await getTableSession(accessToken, ref), requests: [] };
+    }
+    throw error;
+  }
 }
 
 export function getTableSession(accessToken: string, sessionId: string) {
@@ -1135,6 +1303,26 @@ export function getSessionOrders(accessToken: string, sessionId: string) {
   );
 }
 
+export function getPrepOrders(accessToken: string) {
+  return request<PrepState>("/table-service/prep", {}, accessToken);
+}
+
+export function markPrepReady(accessToken: string, ticketId: string) {
+  return request<PrepTicket>(`/table-service/prep/${ticketId}/ready`, { method: "POST" }, accessToken);
+}
+
+export function getAddItemsMenu(accessToken: string, sessionId: string) {
+  return request<AddItemsMenu>(`/table-service/sessions/${sessionId}/add-items`, {}, accessToken);
+}
+
+export function addTableItems(
+  accessToken: string,
+  sessionId: string,
+  body: { clientToken: string; lines: { itemId: string; qty: number; optionIds: string[]; note?: string }[]; guestId?: string },
+) {
+  return request<TableOrder>(`/table-service/sessions/${sessionId}/orders`, { method: "POST", body: JSON.stringify(body) }, accessToken);
+}
+
 export function decideTableOrder(
   accessToken: string,
   orderId: string,
@@ -1159,6 +1347,15 @@ export function voidTableOrderLine(
   return request<TableOrder>(
     `/table-service/orders/lines/${lineId}/void`,
     { method: "POST", body: JSON.stringify({ reason }) },
+    accessToken,
+  );
+}
+
+/** Answer every waiting request of one kind on a table at once (the folded "x17" card). */
+export function acknowledgeTableRequestsOfKind(accessToken: string, sessionId: string, kind: string, note?: string) {
+  return request<TableSession>(
+    `/table-sessions/${sessionId}/requests/acknowledge-kind`,
+    { method: "POST", body: JSON.stringify({ kind, note }) },
     accessToken,
   );
 }
@@ -1611,10 +1808,11 @@ export function registerPushToken(
   accessToken: string,
   token: string,
   platform: string,
+  capabilities: string[] = [],
 ) {
   return request<{ registered: boolean }>(
     "/push-tokens",
-    { method: "POST", body: JSON.stringify({ token, platform }) },
+    { method: "POST", body: JSON.stringify({ token, platform, capabilities }) },
     accessToken,
   );
 }
@@ -2004,6 +2202,77 @@ export function setPlatformOrganisationState(
   return request<PlatformOrganisation>(
     `/platform/organisations/${tenantId}/${action}`,
     { method: "POST", body: JSON.stringify({ reason: reason?.trim() || null }) },
+    accessToken,
+  );
+}
+
+/** Download an organisation's archive (.zip) to the app's cache and return its file uri. */
+export async function downloadOrganisationArchive(
+  accessToken: string,
+  tenantId: string,
+  filename: string,
+): Promise<string> {
+  const FileSystem = await import("expo-file-system/legacy");
+  const target = `${FileSystem.cacheDirectory}${filename}`;
+  const token = await ensureFreshAccessToken(accessToken);
+  const result = await FileSystem.downloadAsync(
+    `${API_BASE_URL}/platform/organisations/${tenantId}/export`,
+    target,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (result.status < 200 || result.status >= 300) {
+    await FileSystem.deleteAsync(target, { idempotent: true });
+    throw new Error(result.status === 401 ? "Your session expired. Sign in again." : "Could not export the organisation.");
+  }
+  return result.uri;
+}
+
+export interface ImportedOrganisation {
+  tenantId: string;
+  name: string;
+  slug: string;
+  rowCounts: Record<string, number>;
+  files: number;
+}
+
+/** Rebuild an organisation from an archive made by Export on another server. It arrives suspended. */
+export async function importPlatformOrganisation(
+  accessToken: string,
+  uri: string,
+  filename: string,
+  slug?: string,
+): Promise<ImportedOrganisation> {
+  const send = (token: string) => {
+    const form = new FormData();
+    form.append("file", { uri, name: filename, type: "application/zip" } as unknown as Blob);
+    if (slug?.trim()) form.append("slug", slug.trim());
+    return fetch(`${API_BASE_URL}/platform/organisations/import`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
+    });
+  };
+  let response = await send(await ensureFreshAccessToken(accessToken));
+  if (response.status === 401) {
+    const renewed = await refreshAccessToken();
+    if (renewed) response = await send(renewed);
+  }
+  if (!response.ok) {
+    await throwForStatus(response);
+  }
+  return (await response.json()) as ImportedOrganisation;
+}
+
+/** Delete an organisation for good, as far as anyone can tell. `confirmName` must be the organisation's name. */
+export function deletePlatformOrganisation(
+  accessToken: string,
+  tenantId: string,
+  confirmName: string,
+  reason?: string,
+) {
+  return request<{ id: string; deleted: boolean }>(
+    `/platform/organisations/${tenantId}/delete`,
+    { method: "POST", body: JSON.stringify({ confirmName, reason: reason?.trim() || null }) },
     accessToken,
   );
 }
@@ -2881,6 +3150,8 @@ export type MyProgress =
       siteName: string;
       rank: number | null;
       of: number;
+      roleLabel: string;
+      ways: { label: string; help: string; points: number; upTo: boolean }[];
       streak: number;
       longestStreak: number;
       badges: GamificationBadge[];
@@ -2896,6 +3167,39 @@ export type MyProgress =
 export function getMyProgress(accessToken: string, period: GamificationPeriod) {
   return request<MyProgress>(
     `/gamification/me?period=${period}`,
+    {},
+    accessToken,
+  );
+}
+
+export interface LeaderboardEntry {
+  userId: string;
+  name: string;
+  role: string;
+  roleLabel: string;
+  /** Position among people in the same role. */
+  rank: number | null;
+  everyoneScore: number;
+  everyoneRank: number | null;
+  streak: number;
+  points: number;
+  breakdown: PointsBreakdownLine[];
+}
+
+export type Leaderboard =
+  | { enabled: false; siteId: string; siteName: string }
+  | {
+      enabled: true;
+      siteId: string;
+      siteName: string;
+      roles: { key: string; label: string }[];
+      entries: LeaderboardEntry[];
+    };
+
+/** Supervisors and managers only: the named leaderboard for one site. */
+export function getLeaderboard(accessToken: string, siteId: string, period: GamificationPeriod) {
+  return request<Leaderboard>(
+    `/gamification/leaderboard?siteId=${encodeURIComponent(siteId)}&period=${period}`,
     {},
     accessToken,
   );
@@ -4237,6 +4541,68 @@ export const nudgeNotice = (t: string, id: string) =>
 export const refreshNoticeAudience = (t: string, id: string) =>
   request<{ added: number }>(`/notices/${id}/refresh-audience`, { method: "POST" }, t);
 
+// ---- Events ----
+
+export type EventStatus = "draft" | "scheduled" | "live" | "closed" | "archived";
+export type EventPhase = "upcoming" | "build" | "live" | "teardown" | "ended";
+export type EventScope = "current" | "drafts" | "past" | "all";
+export type SomaEvent = {
+  id: string;
+  name: string;
+  description: string;
+  venue: string;
+  timezone: string;
+  expectedAttendance: number | null;
+  buildStart: string;
+  liveStart: string;
+  liveEnd: string;
+  teardownEnd: string;
+  siteIds: string[];
+  sites: { id: string; name: string }[];
+  ownSites: boolean;
+  status: EventStatus;
+  /** Only for a published event: where "now" falls in its timeline. */
+  phase: EventPhase | null;
+  clonedFrom: string | null;
+  wentLiveAt: string | null;
+  closedAt: string | null;
+  createdAt: string;
+};
+/** The moments are wall-clock times in `timezone` ("YYYY-MM-DDTHH:mm"); the server turns them into UTC. */
+export type EventInput = {
+  name: string;
+  description: string;
+  venue: string;
+  timezone: string;
+  expectedAttendance: number | null;
+  buildStart: string | null;
+  liveStart: string;
+  liveEnd: string;
+  teardownEnd: string | null;
+  siteIds: string[];
+  ownSites: boolean;
+};
+
+export const listEvents = (t: string, scope: EventScope = "current") =>
+  request<SomaEvent[]>(`/events?${new URLSearchParams({ scope })}`, {}, t);
+export const getEvent = (t: string, id: string) => request<SomaEvent>(`/events/${encodeURIComponent(id)}`, {}, t);
+export const createEvent = (t: string, input: EventInput, publish: boolean) =>
+  request<SomaEvent>("/events", { method: "POST", body: JSON.stringify({ ...input, publish }) }, t);
+export const updateEvent = (t: string, id: string, input: EventInput) =>
+  request<SomaEvent>(`/events/${encodeURIComponent(id)}`, { method: "PUT", body: JSON.stringify(input) }, t);
+export const publishEvent = (t: string, id: string) =>
+  request<SomaEvent>(`/events/${encodeURIComponent(id)}/publish`, { method: "POST" }, t);
+export const goLiveEvent = (t: string, id: string) =>
+  request<SomaEvent>(`/events/${encodeURIComponent(id)}/go-live`, { method: "POST" }, t);
+export const closeEvent = (t: string, id: string) =>
+  request<SomaEvent>(`/events/${encodeURIComponent(id)}/close`, { method: "POST" }, t);
+export const archiveEvent = (t: string, id: string) =>
+  request<SomaEvent>(`/events/${encodeURIComponent(id)}/archive`, { method: "POST" }, t);
+export const cloneEvent = (t: string, id: string, body: { name?: string; liveStart: string; siteIds?: string[] }) =>
+  request<SomaEvent>(`/events/${encodeURIComponent(id)}/clone`, { method: "POST", body: JSON.stringify(body) }, t);
+export const deleteEventDraft = (t: string, id: string) =>
+  request<void>(`/events/${encodeURIComponent(id)}`, { method: "DELETE" }, t);
+
 
 // ---- Order verification ----
 
@@ -4369,16 +4735,20 @@ export const signOffWorkflowTask = (
     accessToken,
   );
 
-// ---- Tournaments (pool tables). Mirrors the web client's section of the same name. ----
+// ---- Games (pool tables). Mirrors the web client's section of the same name. ----
 
 export type TournamentFormat = "single_elim" | "round_robin";
-export type TournamentStatus = "draft" | "registration" | "closed" | "running" | "completed" | "cancelled";
+export type GameStatus = "draft" | "registration" | "closed" | "running" | "completed" | "cancelled";
 
-export interface TournamentSummary {
+export interface GameSummary {
   id: string;
   name: string;
+  /** "tournament" or "trivia". */
+  gameType?: string;
+  /** The game's settings, including any entry fee and registration requirements. */
+  config?: GameConfig;
   format: TournamentFormat;
-  status: TournamentStatus;
+  status: GameStatus;
   siteId: string;
   startsAt: string;
   endsAt: string | null;
@@ -4387,11 +4757,15 @@ export interface TournamentSummary {
   entrantCount: number;
 }
 
-export interface TournamentPlayer {
+export interface GamePlayer {
   id: string;
   name: string;
   username: string;
   seed?: number | null;
+  /** Set when the player was invited because of a finish in this other game (a super tournament). */
+  qualifiedFromGameId?: string | null;
+  /** Staff only: where this player stands on the entry fee. */
+  payment?: EntryPayment;
 }
 
 export interface TournamentMatch {
@@ -4402,10 +4776,92 @@ export interface TournamentMatch {
   winner: string | null;
   status: "pending" | "ready" | "done" | "bye";
   tableId: string | null;
+  /** How many frames the match is the best of (1 = a single game). */
+  bestOf: number;
+  aScore: number;
+  bScore: number;
+  /** Who won each frame, in order. Empty for a single game or a result entered directly. */
+  series: ("a" | "b")[];
+}
+
+/** Who a game invites from other games' results (a "super tournament"). */
+export interface QualificationRule {
+  source: {
+    types: string[];
+    period: "month" | "previous_month" | "season" | "custom";
+    sites: "same" | "all";
+    from?: string;
+    to?: string;
+  };
+  take: "winners" | "top_n";
+  n?: number;
+}
+
+/** An entry fee. There is no card gateway: "card", "cash" and "eft" say how a player means to pay, the host's
+ * instructions and optional pay link say how, and staff confirm the payment. */
+export type EntryPaymentMethod = "card" | "cash" | "eft";
+export interface PaymentConfig {
+  feeMinor: number;
+  currency: string;
+  methods: EntryPaymentMethod[];
+  recommended?: EntryPaymentMethod;
+  instructions?: string;
+  link?: string;
+  requirePaidToStart: boolean;
+}
+/** What a game asks players for beyond a username and email. */
+export interface RegistrationConfig {
+  fullName: boolean;
+  phone: "off" | "optional" | "required";
+}
+export type PaymentStatus = "none" | "pending" | "paid" | "waived" | "refund_due" | "refunded";
+export interface EntryPayment {
+  status: PaymentStatus;
+  method: EntryPaymentMethod | null;
+  paidMinor: number | null;
+  refundedMinor?: number | null;
+  note?: string | null;
+}
+/** A player owed money back (paid, then left or the game was cancelled) or already refunded. */
+export interface GameRefund {
+  playerId: string;
+  name: string;
+  status: "refund_due" | "refunded";
+  method: EntryPaymentMethod | null;
+  paidMinor: number | null;
+  refundedMinor: number | null;
+  note: string | null;
+}
+
+/** The banner behind a game's page: theme colours, one colour, or a picture. */
+export interface BannerConfig {
+  mode: "theme" | "color" | "image";
+  color?: string;
+  /** A path from uploadImage. */
+  image?: string;
+  /** How much to darken a picture so the text stays readable, 0 to 80. */
+  darken?: number;
+}
+
+export type GameConfig = {
+  banner?: BannerConfig;
+  format?: TournamentFormat;
+  match?: MatchConfig;
+  qualification?: QualificationRule;
+  payment?: PaymentConfig;
+  registration?: RegistrationConfig;
+} & Record<string, unknown>;
+
+/** Match length for a tournament: best of N for every match, longer later rounds optional (knockout only). */
+export interface MatchConfig {
+  bestOf: number;
+  perRound?: { final?: number; semi?: number; quarter?: number };
 }
 
 export interface TournamentStanding {
   playerId: string;
+  framesFor: number;
+  framesAgainst: number;
   placement: number;
   played: number;
   wins: number;
@@ -4414,11 +4870,31 @@ export interface TournamentStanding {
   champion: boolean;
 }
 
-export interface TournamentView {
+export interface GameView {
   id: string;
   name: string;
   format: TournamentFormat;
-  status: TournamentStatus;
+  config: GameConfig;
+  gameType?: string;
+  /** Fields a game type adds to the view; trivia's questions, current question and scores. */
+  extra?: TriviaExtra;
+  /** Staff only, for a game with an entry fee. */
+  paymentSummary?: {
+    feeMinor: number;
+    currency: string;
+    paid: number;
+    pending: number;
+    waived: number;
+    collectedMinor: number;
+    refundDue: number;
+    refundDueMinor: number;
+    refunded: number;
+    refundedMinor: number;
+  };
+  /** Staff only: who is owed a refund or has had one. */
+  refunds?: GameRefund[];
+  seasonId: string | null;
+  status: GameStatus;
   siteId: string;
   siteName: string;
   maxPlayers: number | null;
@@ -4426,19 +4902,48 @@ export interface TournamentView {
   endsAt: string | null;
   tables: { id: string; name: string }[];
   entrantCount: number;
-  players: Record<string, TournamentPlayer>;
-  entrants: TournamentPlayer[];
+  players: Record<string, GamePlayer>;
+  entrants: GamePlayer[];
   rounds: number;
   matches: TournamentMatch[];
   standings: TournamentStanding[];
+  /** Staff only: what may still be changed, and when the time and match format lock. */
+  edit?: GameEditState;
+  /** Only on the reply to an edit that told the registered players: how many were reached. */
+  notified?: { email: number; push: number };
 }
 
-export interface TournamentLeaderboardEntry {
+export interface GameEditState {
+  canEdit: boolean;
+  /** Minutes before the start at which the time and match format lock; 0 means only once the game starts. */
+  lockMinutes: number;
+  structureLocksAt: string | null;
+  structureLocked: boolean;
+  /** Whether the game has a bracket format (a tournament). */
+  hasMatchFormat: boolean;
+}
+
+export interface GameEditInput {
+  name?: string;
+  startsAt?: string;
+  endsAt?: string;
+  maxPlayers?: number;
+  seasonId?: string;
+  clearSeason?: boolean;
+  clearEnd?: boolean;
+  clearMax?: boolean;
+  format?: TournamentFormat;
+  match?: MatchConfig;
+  /** Tell the registered players when the time or format changes. The server's default is yes. */
+  notifyPlayers?: boolean;
+}
+
+export interface GameLeaderboardEntry {
   rank: number;
   playerId: string;
   name: string;
   username: string;
-  tournaments: number;
+  games: number;
   played: number;
   wins: number;
   points: number;
@@ -4450,23 +4955,30 @@ export interface PoolTableChoice {
   id: string;
   name: string;
   hasQr: boolean;
-  heldBy: { id: string; name: string; status: TournamentStatus } | null;
+  heldBy: { id: string; name: string; status: GameStatus } | null;
 }
 
-const tn = "/tournaments";
+const tn = "/games";
 const jsonBody = (method: string, body: unknown) => ({ method, body: JSON.stringify(body) });
 
-export const getTournamentRights = (t: string) =>
+export const getGameRights = (t: string) =>
   request<{ canRun: boolean; canManageAccess: boolean }>(`${tn}/me`, {}, t);
-export const listTournaments = (t: string) => request<TournamentSummary[]>(tn, {}, t);
-export const getTournament = (t: string, id: string) => request<TournamentView>(`${tn}/${id}`, {}, t);
+export const listGames = (t: string) => request<GameSummary[]>(tn, {}, t);
+export const getGame = (t: string, id: string) => request<GameView>(`${tn}/${id}`, {}, t);
 export const listPoolTables = (t: string, siteId: string) =>
   request<PoolTableChoice[]>(`${tn}/pool-tables?siteId=${encodeURIComponent(siteId)}`, {}, t);
-export const createTournament = (
+export const createGame = (
   t: string,
   input: {
+    /** Blank is fine when a template supplies the name pattern. */
     name: string;
-    format: TournamentFormat;
+    templateId?: string | null;
+    seasonId?: string | null;
+    /** "tournament" (default) or "trivia". */
+    gameType?: string;
+    format?: TournamentFormat;
+    /** Type settings; for a tournament, `{ match: { bestOf: 3, perRound: { final: 5 } } }`. */
+    config?: Record<string, unknown>;
     siteId: string;
     locationIds: string[];
     startsAt: string;
@@ -4475,16 +4987,486 @@ export const createTournament = (
     openRegistration: boolean;
     takeTables: boolean;
   },
-) => request<TournamentView>(tn, jsonBody("POST", input), t);
-export const setTournamentRegistration = (t: string, id: string, open: boolean) =>
-  request<TournamentView>(`${tn}/${id}/registration/${open ? "open" : "close"}`, { method: "POST" }, t);
-export const startTournament = (t: string, id: string) =>
-  request<TournamentView>(`${tn}/${id}/start`, { method: "POST" }, t);
-export const cancelTournament = (t: string, id: string) =>
-  request<TournamentView>(`${tn}/${id}/cancel`, { method: "POST" }, t);
-export const removeTournamentEntrant = (t: string, id: string, playerId: string) =>
-  request<TournamentView>(`${tn}/${id}/entrants/${playerId}`, { method: "DELETE" }, t);
-export const setTournamentWinner = (
+) => request<GameView>(tn, jsonBody("POST", input), t);
+// ---- Players (staff view). Mirrors the web client. ----
+
+export interface GameHistory {
+  games: {
+    id: string;
+    name: string;
+    gameType: string;
+    status: GameStatus;
+    siteId: string;
+    startsAt: string;
+    placement: number | null;
+    champion: boolean;
+    played: number;
+    wins: number;
+    qualified: boolean;
+  }[];
+  trophies: { games: number; wins: number; played: number; titles: number };
+  visits: {
+    sessionId: string;
+    tableName: string;
+    siteName: string;
+    startedAt: string;
+    endedAt: string | null;
+    items: number;
+    totalMinor: number;
+  }[];
+}
+
+export interface StaffPlayer {
+  id: string;
+  username: string;
+  displayName: string;
+  email: string;
+  phone: string | null;
+  status: "active" | "blocked";
+  marketingOptIn: boolean;
+  createdAt: string;
+  lastSeenAt: string | null;
+}
+
+export const listGamePlayers = (t: string, opts: { q?: string; limit?: number; offset?: number } = {}) => {
+  const qs = new URLSearchParams();
+  if (opts.q) qs.set("q", opts.q);
+  if (opts.limit) qs.set("limit", String(opts.limit));
+  if (opts.offset) qs.set("offset", String(opts.offset));
+  const tail = qs.toString();
+  return request<{ total: number; players: StaffPlayer[] }>(`${tn}/players${tail ? `?${tail}` : ""}`, {}, t);
+};
+export const getGamePlayer = (t: string, id: string) =>
+  request<GameHistory & { player: StaffPlayer }>(`${tn}/players/${encodeURIComponent(id)}`, {}, t);
+export const setGamePlayerBlocked = (t: string, id: string, blocked: boolean) =>
+  request<{ player: StaffPlayer }>(`${tn}/players/${encodeURIComponent(id)}/status`, jsonBody("PUT", { blocked }), t);
+
+// ---- Announcements, series, account tools ----
+
+/** What a passive channel (wall screen, table QR page, /play) shows of an announcement. */
+export interface GameAnnouncementNote {
+  id: string;
+  kind: AnnouncementKind;
+  title: string;
+  body: string;
+  gameId: string | null;
+  publishAt: string;
+}
+
+export type AnnouncementKind = "game_night" | "tournament" | "result" | "general";
+export type AnnouncementChannel = "email" | "web_push" | "wall_screen" | "qr_page";
+export type ReminderKind = "1d" | "1h" | "morning";
+
+export interface GameAnnouncement {
+  id: string;
+  siteId: string | null;
+  gameId: string | null;
+  gameName: string | null;
+  kind: AnnouncementKind;
+  title: string;
+  body: string;
+  channels: AnnouncementChannel[];
+  reminders: ReminderKind[];
+  audience: { scope: "site" | "all"; gameType?: string };
+  publishAt: string;
+  expiresAt: string | null;
+  status: "scheduled" | "sent" | "cancelled";
+  sentAt: string | null;
+  stats: { emailed?: number; pushed?: number };
+}
+
+export interface AnnouncementInput {
+  siteId?: string | null;
+  gameId?: string | null;
+  kind: AnnouncementKind;
+  title: string;
+  body: string;
+  channels: AnnouncementChannel[];
+  reminders: ReminderKind[];
+  audience?: { scope: "site" | "all"; gameType?: string } | null;
+  publishAt?: string | null;
+  expiresAt?: string | null;
+}
+
+export const listGameAnnouncements = (
+  t: string,
+  opts: { siteId?: string; status?: string } = {},
+) => {
+  const qs = new URLSearchParams();
+  if (opts.siteId) qs.set("siteId", opts.siteId);
+  if (opts.status) qs.set("status", opts.status);
+  const tail = qs.toString();
+  return request<GameAnnouncement[]>(`${tn}/announcements${tail ? `?${tail}` : ""}`, {}, t);
+};
+export const createGameAnnouncement = (t: string, input: AnnouncementInput) =>
+  request<GameAnnouncement>(`${tn}/announcements`, jsonBody("POST", input), t);
+export const cancelGameAnnouncement = (t: string, id: string) =>
+  request<GameAnnouncement>(`${tn}/announcements/${id}/cancel`, { method: "POST" }, t);
+export const announcementAudienceCount = (
+  t: string,
+  opts: { siteId?: string; scope: "site" | "all"; gameType?: string },
+) => {
+  const qs = new URLSearchParams({ scope: opts.scope });
+  if (opts.siteId) qs.set("siteId", opts.siteId);
+  if (opts.gameType) qs.set("gameType", opts.gameType);
+  return request<{ count: number }>(`${tn}/announcements/audience?${qs}`, {}, t);
+};
+export const announceGame = (t: string, gameId: string, publishAt?: string | null) =>
+  request<GameAnnouncement>(
+    `${tn}/${gameId}/announce`,
+    jsonBody("POST", { publishAt: publishAt ?? null }),
+    t,
+  );
+
+export interface GameCalendar {
+  games: {
+    id: string;
+    name: string;
+    gameType: string;
+    status: GameStatus;
+    siteId: string;
+    startsAt: string;
+  }[];
+  announcements: {
+    id: string;
+    title: string;
+    kind: AnnouncementKind;
+    status: string;
+    gameId: string | null;
+    publishAt: string;
+  }[];
+}
+export const getGameCalendar = (
+  t: string,
+  opts: { siteId?: string; from?: string; to?: string } = {},
+) => {
+  const qs = new URLSearchParams();
+  if (opts.siteId) qs.set("siteId", opts.siteId);
+  if (opts.from) qs.set("from", opts.from);
+  if (opts.to) qs.set("to", opts.to);
+  const tail = qs.toString();
+  return request<GameCalendar>(`${tn}/calendar${tail ? `?${tail}` : ""}`, {}, t);
+};
+
+export interface SeriesRule {
+  every: "week" | "month_first" | "month_last";
+  /** Monday is 0. */
+  weekday: number;
+  time: string;
+  leadDays: number;
+}
+export interface GameSeries {
+  id: string;
+  siteId: string;
+  name: string;
+  templateId: string;
+  rule: SeriesRule;
+  locationIds: string[];
+  announce: boolean;
+  active: boolean;
+  lastDate: string | null;
+}
+export const listGameSeries = (t: string, siteId?: string) =>
+  request<GameSeries[]>(
+    `${tn}/series${siteId ? `?siteId=${encodeURIComponent(siteId)}` : ""}`,
+    {},
+    t,
+  );
+export const createGameSeries = (
+  t: string,
+  input: {
+    siteId: string;
+    name: string;
+    templateId: string;
+    rule: SeriesRule;
+    locationIds: string[];
+    announce: boolean;
+  },
+) => request<GameSeries>(`${tn}/series`, jsonBody("POST", input), t);
+export const updateGameSeries = (
+  t: string,
+  id: string,
+  input: { name?: string; rule?: SeriesRule; announce?: boolean; active?: boolean },
+) => request<GameSeries>(`${tn}/series/${id}`, jsonBody("PATCH", input), t);
+
+export const mergeGamePlayers = (t: string, sourceId: string, intoId: string) =>
+  request<{ player: StaffPlayer }>(`${tn}/players/${sourceId}/merge`, jsonBody("POST", { intoId }), t);
+
+
+// ---- Trivia ----
+
+export interface TriviaQuestionInput {
+  text: string;
+  options: string[];
+  correctIndex: number;
+  points: number;
+  timeLimitS: number;
+}
+export interface TriviaQuestionView {
+  id: string;
+  position: number;
+  text: string;
+  options: string[];
+  points: number;
+  timeLimitS: number;
+  /** Absent in a player's view until the answer is revealed. */
+  correctIndex?: number;
+}
+export interface TriviaCurrent extends TriviaQuestionView {
+  status: "open" | "closed" | "revealed";
+  secondsLeft: number | null;
+  answered: number;
+  counts: number[] | null;
+}
+export interface TriviaScore {
+  playerId: string;
+  name: string;
+  username: string;
+  score: number;
+  placement: number;
+  correct: number;
+  answered: number;
+}
+export interface TriviaExtra {
+  total: number;
+  speedBonus: boolean;
+  current: TriviaCurrent | null;
+  /** Staff only. */
+  questions: TriviaQuestionView[];
+  scoreboard: TriviaScore[];
+  finished: boolean;
+}
+export interface QuestionSet {
+  id: string;
+  name: string;
+  category: string;
+  siteId: string | null;
+  archived: boolean;
+  count: number;
+  questions: TriviaQuestionInput[];
+}
+
+export const getTriviaGame = (t: string, id: string) =>
+  request<GameView>(`${tn}/${id}/trivia`, {}, t);
+export const setTriviaQuestions = (t: string, id: string, questions: TriviaQuestionInput[]) =>
+  request<GameView>(`${tn}/${id}/trivia/questions`, jsonBody("PUT", { questions }), t);
+export const importTriviaSet = (t: string, id: string, setId: string, replace: boolean) =>
+  request<GameView>(`${tn}/${id}/trivia/import`, jsonBody("POST", { setId, replace }), t);
+export const saveTriviaSet = (
+  t: string,
+  id: string,
+  input: { name: string; category?: string; siteOnly: boolean },
+) => request<QuestionSet>(`${tn}/${id}/trivia/save-set`, jsonBody("POST", input), t);
+export const triviaHost = (t: string, id: string, action: "next" | "close" | "reveal" | "finish") =>
+  request<GameView>(`${tn}/${id}/trivia/${action}`, { method: "POST" }, t);
+export const listQuestionSets = (
+  t: string,
+  opts: { siteId?: string; includeArchived?: boolean } = {},
+) => {
+  const qs = new URLSearchParams();
+  if (opts.siteId) qs.set("siteId", opts.siteId);
+  if (opts.includeArchived) qs.set("includeArchived", "true");
+  const tail = qs.toString();
+  return request<QuestionSet[]>(`${tn}/trivia/sets${tail ? `?${tail}` : ""}`, {}, t);
+};
+export const createQuestionSet = (
+  t: string,
+  input: {
+    name: string;
+    category?: string;
+    siteId?: string | null;
+    questions: TriviaQuestionInput[];
+  },
+) => request<QuestionSet>(`${tn}/trivia/sets`, jsonBody("POST", input), t);
+export const updateQuestionSet = (
+  t: string,
+  id: string,
+  input: {
+    name?: string;
+    category?: string;
+    questions?: TriviaQuestionInput[];
+    archived?: boolean;
+  },
+) => request<QuestionSet>(`${tn}/trivia/sets/${id}`, jsonBody("PATCH", input), t);
+export const parseTriviaCsv = (t: string, csv: string) =>
+  request<{ questions: TriviaQuestionInput[] }>(`${tn}/trivia/csv`, jsonBody("POST", { csv }), t);
+
+
+/** Staff record an entry fee as paid (how, and how much), waived, or still pending. */
+export const setEntryPayment = (
+  t: string,
+  gameId: string,
+  playerId: string,
+  input: { status: "paid" | "pending" | "waived" | "refunded"; method?: EntryPaymentMethod; amountMinor?: number; note?: string },
+) => request<GameView>(`${tn}/${gameId}/entrants/${playerId}/payment`, jsonBody("PUT", input), t);
+
+// ---- Seasons and qualification. Mirrors the web client. ----
+
+export interface GameSeason {
+  id: string;
+  name: string;
+  /** Null for a season across the whole organisation. */
+  siteId: string | null;
+  startsAt: string;
+  endsAt: string;
+  /** Points per placement, as a string key ("1": 10). */
+  points: Record<string, number>;
+  customPoints: boolean;
+  archived: boolean;
+  current: boolean;
+}
+
+export interface SeasonInput {
+  name: string;
+  siteId?: string | null;
+  startsAt: string;
+  endsAt: string;
+  points?: Record<string, number> | null;
+}
+
+export interface SeasonLeaderboard {
+  season: GameSeason;
+  games: number;
+  entries: (GameLeaderboardEntry & { playerId: string })[];
+}
+
+export interface QualifierRow {
+  playerId: string;
+  name: string;
+  fromGameId: string;
+  fromGameName: string;
+  placement: number;
+}
+
+export interface QualifierResult {
+  added: QualifierRow[];
+  already: QualifierRow[];
+  /** Taken out by staff earlier; they stay out. */
+  removed: QualifierRow[];
+  /** Qualified, but the game had no room left. */
+  full: QualifierRow[];
+  game?: GameView;
+}
+
+export const listGameSeasons = (t: string, opts: { siteId?: string; includeArchived?: boolean } = {}) => {
+  const qs = new URLSearchParams();
+  if (opts.siteId) qs.set("siteId", opts.siteId);
+  if (opts.includeArchived) qs.set("includeArchived", "true");
+  const tail = qs.toString();
+  return request<GameSeason[]>(`${tn}/seasons${tail ? `?${tail}` : ""}`, {}, t);
+};
+export const createGameSeason = (t: string, input: SeasonInput) =>
+  request<GameSeason>(`${tn}/seasons`, jsonBody("POST", input), t);
+export const updateGameSeason = (
+  t: string,
+  id: string,
+  input: Partial<Omit<SeasonInput, "siteId">> & { archived?: boolean },
+) => request<GameSeason>(`${tn}/seasons/${id}`, jsonBody("PATCH", input), t);
+export const getSeasonLeaderboard = (t: string, id: string) =>
+  request<SeasonLeaderboard>(`${tn}/seasons/${id}/leaderboard`, {}, t);
+export const previewGameQualifiers = (t: string, gameId: string) =>
+  request<QualifierResult>(`${tn}/${gameId}/qualifiers`, {}, t);
+export const fillGameQualifiers = (t: string, gameId: string) =>
+  request<QualifierResult>(`${tn}/${gameId}/qualifiers`, { method: "POST" }, t);
+
+// ---- Game templates. Mirrors the web client. ----
+
+export interface GameTemplateDefaults {
+  namePattern?: string;
+  maxPlayers?: number;
+  durationMinutes?: number;
+  registrationOpensHoursBefore?: number;
+  registrationClosesMinutesBefore?: number;
+  locationIds?: string[];
+}
+
+export interface GameAnnouncementDefaults {
+  title?: string;
+  body?: string;
+  channels?: string[];
+  reminders?: string[];
+}
+
+export interface GameTemplate {
+  id: string;
+  gameType: string;
+  name: string;
+  description: string;
+  config: GameConfig;
+  defaults: GameTemplateDefaults;
+  announcementDefaults: GameAnnouncementDefaults;
+  builtin: boolean;
+  siteId: string | null;
+  archived: boolean;
+  createdBy: string | null;
+  updatedAt: string | null;
+}
+
+export interface GameTemplateInput {
+  gameType: string;
+  name: string;
+  description?: string;
+  config: Record<string, unknown>;
+  defaults: GameTemplateDefaults;
+  announcementDefaults: GameAnnouncementDefaults;
+  siteId?: string | null;
+}
+
+export const listGameTemplates = (
+  t: string,
+  opts: { q?: string; scope?: "all" | "builtin" | "mine"; includeArchived?: boolean } = {},
+) => {
+  const qs = new URLSearchParams();
+  if (opts.q) qs.set("q", opts.q);
+  if (opts.scope) qs.set("scope", opts.scope);
+  if (opts.includeArchived) qs.set("includeArchived", "true");
+  const tail = qs.toString();
+  return request<GameTemplate[]>(`${tn}/templates${tail ? `?${tail}` : ""}`, {}, t);
+};
+export const getGameTemplate = (t: string, id: string) =>
+  request<GameTemplate>(`${tn}/templates/${encodeURIComponent(id)}`, {}, t);
+export const createGameTemplate = (t: string, input: GameTemplateInput) =>
+  request<GameTemplate>(`${tn}/templates`, jsonBody("POST", input), t);
+export const updateGameTemplate = (
+  t: string,
+  id: string,
+  input: Partial<Omit<GameTemplateInput, "gameType" | "siteId">> & { archived?: boolean },
+) => request<GameTemplate>(`${tn}/templates/${id}`, jsonBody("PATCH", input), t);
+export const deleteGameTemplate = (t: string, id: string) =>
+  request<{ ok: boolean }>(`${tn}/templates/${id}`, { method: "DELETE" }, t);
+export const duplicateGameTemplate = (t: string, id: string, name?: string, siteId?: string | null) =>
+  request<GameTemplate>(`${tn}/templates/${id}/duplicate`, jsonBody("POST", { name, siteId }), t);
+export const saveGameAsTemplate = (
+  t: string,
+  gameId: string,
+  input: { name: string; description?: string; siteOnly: boolean },
+) => request<GameTemplate>(`${tn}/${gameId}/save-as-template`, jsonBody("POST", input), t);
+
+export const addGameFrame = (
+  t: string,
+  id: string,
+  round: number,
+  position: number,
+  side: "a" | "b",
+  confirm = false,
+) => request<GameView>(`${tn}/${id}/matches/frame`, jsonBody("PUT", { round, position, side, confirm }), t);
+export const undoGameFrame = (t: string, id: string, round: number, position: number, confirm = false) =>
+  request<GameView>(`${tn}/${id}/matches/frame/undo`, jsonBody("POST", { round, position, confirm }), t);
+export const updateGame = (t: string, id: string, input: GameEditInput) =>
+  request<GameView>(`${tn}/${id}`, jsonBody("PATCH", input), t);
+export const getGameEditWindow = (t: string) =>
+  request<{ minutes: number; options: number[] }>(`${tn}/edit-window`, {}, t);
+export const setGameEditWindow = (t: string, minutes: number) =>
+  request<{ minutes: number; options: number[] }>(`${tn}/edit-window`, jsonBody("PUT", { minutes }), t);
+export const setGameRegistration = (t: string, id: string, open: boolean) =>
+  request<GameView>(`${tn}/${id}/registration/${open ? "open" : "close"}`, { method: "POST" }, t);
+export const startGame = (t: string, id: string) =>
+  request<GameView>(`${tn}/${id}/start`, { method: "POST" }, t);
+export const cancelGame = (t: string, id: string) =>
+  request<GameView>(`${tn}/${id}/cancel`, { method: "POST" }, t);
+export const removeGameEntrant = (t: string, id: string, playerId: string) =>
+  request<GameView>(`${tn}/${id}/entrants/${playerId}`, { method: "DELETE" }, t);
+export const setGameWinner = (
   t: string,
   id: string,
   round: number,
@@ -4492,14 +5474,242 @@ export const setTournamentWinner = (
   winnerId: string,
   confirm = false,
 ) =>
-  request<TournamentView>(
+  request<GameView>(
     `${tn}/${id}/matches/winner`,
     jsonBody("PUT", { round, position, winnerId, confirm }),
     t,
   );
-export const getTournamentLeaderboard = (t: string, period: string) =>
-  request<{ period: string; entries: TournamentLeaderboardEntry[] }>(
+export const getGameLeaderboard = (t: string, period: string) =>
+  request<{ period: string; entries: GameLeaderboardEntry[] }>(
     `${tn}/leaderboard?period=${period}`,
     {},
     t,
   );
+
+/** The organisation's default banner for its game pages (null means the theme colours). */
+export const getGameBanner = (t: string) => request<{ banner: BannerConfig | null }>(`${tn}/banner`, {}, t);
+export const setGameBanner = (t: string, banner: BannerConfig | null) =>
+  request<{ banner: BannerConfig | null }>(`${tn}/banner`, jsonBody("PUT", { banner }), t);
+
+/** A house rule: a short title, a kind and a picture, shown to players and printable as a sign. */
+export interface HouseRule {
+  id: string;
+  text: string;
+  detail: string;
+  kind: "prohibit" | "allow" | "note";
+  icon: string;
+  show: boolean;
+}
+export const getHouseRules = (t: string) => request<{ rules: HouseRule[] }>(`${tn}/rules`, {}, t);
+export const setHouseRules = (t: string, rules: HouseRule[]) =>
+  request<{ rules: HouseRule[] }>(`${tn}/rules`, jsonBody("PUT", { rules }), t);
+
+// ---- Platform console: sign-in analytics (GET /platform/logins/*) ----
+export type LoginTotals = {
+  logins: number;
+  failures: number;
+  successRate: number | null;
+  lockouts: number;
+  resets: number;
+};
+export type LoginOverview = {
+  days: number;
+  retentionDays: number;
+  kpis: LoginTotals & {
+    uniqueUsers: number;
+    dau: number;
+    wau: number;
+    mau: number;
+    previous: LoginTotals;
+  };
+  series: { day: string; logins: number; failures: number; lockouts: number; resets: number; active: number }[];
+};
+export type LoginCoverage = { days: number; effectiveDays: number; retentionDays: number };
+export type LoginSecurity = LoginCoverage & {
+  topIps: {
+    ip: string;
+    country: string | null;
+    attempts: number;
+    failures: number;
+    successes: number;
+    targets: number;
+    lastSeen: string | null;
+    suspicious: boolean;
+  }[];
+  suspiciousIps: number;
+  failureReasons: { reason: string; count: number }[];
+  unknownEmail: { attempts: number; distinctTargets: number };
+  lockouts: number;
+  lockedRejected: number;
+  resets: { requested: number; completed: number; otpFailed: number };
+  refreshReuse: {
+    count: number;
+    recent: { at: string; userId: string | null; name: string | null; ip: string | null; country: string | null; tenantName: string | null }[];
+  };
+  atRiskAccounts: {
+    userId: string;
+    name: string;
+    email: string;
+    failedCount: number;
+    lockedAt: string | null;
+    tenantId: string;
+    tenantName: string;
+  }[];
+};
+export type LoginCount = { label: string; count: number };
+export type LoginDevices = LoginCoverage & {
+  browsers: LoginCount[];
+  os: LoginCount[];
+  deviceClass: LoginCount[];
+  client: LoginCount[];
+  heatmap: number[][];
+};
+export type LoginGeo = LoginCoverage & {
+  available: boolean;
+  countries: { code: string; logins: number; failures: number }[];
+  cities: { country: string; city: string; count: number }[];
+  unlocated: number;
+};
+export type LoginSessions = LoginCoverage & {
+  active: number;
+  activeByRole: { role: string; count: number }[];
+  recent: {
+    since: string;
+    ip: string | null;
+    name: string;
+    role: string;
+    tenantName: string;
+    browser: string;
+    os: string;
+    client: string;
+  }[];
+  length: { buckets: { label: string; count: number }[]; signedOut: number; neverSignedOut: number };
+};
+export type LoginEventRow = {
+  id: string;
+  at: string;
+  event: string;
+  reason: string | null;
+  userId: string | null;
+  name: string | null;
+  email: string | null;
+  role: string | null;
+  tenantId: string | null;
+  tenantName: string | null;
+  ip: string | null;
+  country: string | null;
+  city: string | null;
+  browser: string | null;
+  os: string | null;
+  deviceClass: string | null;
+  client: string | null;
+  method: string;
+};
+export type LoginEventsPage = LoginCoverage & {
+  page: number;
+  pageSize: number;
+  total: number;
+  items: LoginEventRow[];
+};
+export type LoginSettings = {
+  retentionDays: number;
+  options: number[];
+  geoAvailable: boolean;
+  rawEvents: number;
+  oldestEvent: string | null;
+};
+export type LoginEventsQuery = NotificationStatsQuery & {
+  event?: string;
+  reason?: string;
+  ip?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+};
+const loginQuery = (q: LoginEventsQuery | NotificationStatsQuery) =>
+  notificationQuery(q, {
+    event: (q as LoginEventsQuery).event,
+    reason: (q as LoginEventsQuery).reason,
+    ip: (q as LoginEventsQuery).ip,
+    q: (q as LoginEventsQuery).q,
+    page: (q as LoginEventsQuery).page,
+    pageSize: (q as LoginEventsQuery).pageSize,
+  });
+export const getPlatformLoginOverview = (t: string, q: NotificationStatsQuery) =>
+  request<LoginOverview>(`/platform/logins/overview?${notificationQuery(q)}`, {}, t);
+export const getPlatformLoginSecurity = (t: string, q: NotificationStatsQuery) =>
+  request<LoginSecurity>(`/platform/logins/security?${notificationQuery(q)}`, {}, t);
+export const getPlatformLoginDevices = (t: string, q: NotificationStatsQuery) =>
+  request<LoginDevices>(`/platform/logins/devices?${notificationQuery(q)}`, {}, t);
+export const getPlatformLoginGeo = (t: string, q: NotificationStatsQuery) =>
+  request<LoginGeo>(`/platform/logins/geo?${notificationQuery(q)}`, {}, t);
+export const getPlatformLoginSessions = (t: string, q: NotificationStatsQuery) =>
+  request<LoginSessions>(`/platform/logins/sessions?${notificationQuery(q)}`, {}, t);
+export const listPlatformLoginEvents = (t: string, q: LoginEventsQuery) =>
+  request<LoginEventsPage>(`/platform/logins/events?${loginQuery(q)}`, {}, t);
+/** Downloads the sign-in events as a CSV into the cache and returns its file path, ready to share. */
+export async function exportPlatformLoginEventsCsv(accessToken: string, q: LoginEventsQuery): Promise<string> {
+  const FileSystem = await import("expo-file-system/legacy");
+  const target = `${FileSystem.cacheDirectory}sign-in-events.csv`;
+  const token = await ensureFreshAccessToken(accessToken);
+  const result = await FileSystem.downloadAsync(
+    `${API_BASE_URL}/platform/logins/events/export?${loginQuery({ ...q, page: undefined, pageSize: undefined })}`,
+    target,
+    { headers: { Authorization: `Bearer ${token}` } },
+  );
+  if (result.status < 200 || result.status >= 300) {
+    await FileSystem.deleteAsync(target, { idempotent: true });
+    throw new Error(result.status === 401 ? "Your session expired. Sign in again." : "Could not export the events.");
+  }
+  return result.uri;
+}
+export const getPlatformLoginSettings = (t: string) =>
+  request<LoginSettings>("/platform/logins/settings", {}, t);
+export const savePlatformLoginSettings = (t: string, retentionDays: number) =>
+  request<LoginSettings>(
+    "/platform/logins/settings",
+    { method: "PUT", body: JSON.stringify({ retentionDays }) },
+    t,
+  );
+
+// ---- Label printing ----
+
+const labelSiteQuery = (siteId: string | null) => (siteId ? `?siteId=${encodeURIComponent(siteId)}` : "");
+
+export const listLabelTemplates = (token: string, siteId: string | null = null) =>
+  request<LabelTemplate[]>(`/labels/templates${labelSiteQuery(siteId)}`, {}, token);
+
+export const saveLabelTemplate = (token: string, input: LabelTemplateInput, id?: string) =>
+  request<LabelTemplate>(
+    id ? `/labels/templates/${encodeURIComponent(id)}` : "/labels/templates",
+    { method: id ? "PUT" : "POST", body: JSON.stringify(input) },
+    token,
+  );
+
+export const deleteLabelTemplate = (token: string, id: string) =>
+  request<void>(`/labels/templates/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+
+export const listLabelProducts = (token: string, siteId: string | null = null) =>
+  request<LabelProduct[]>(`/labels/products${labelSiteQuery(siteId)}`, {}, token);
+
+export const saveLabelProduct = (token: string, input: LabelProductInput, id?: string) =>
+  request<LabelProduct>(
+    id ? `/labels/products/${encodeURIComponent(id)}` : "/labels/products",
+    { method: id ? "PUT" : "POST", body: JSON.stringify(input) },
+    token,
+  );
+
+export const deleteLabelProduct = (token: string, id: string) =>
+  request<void>(`/labels/products/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+
+export const previewLabel = (token: string, draft: LabelDraft) =>
+  request<LabelPreview>("/labels/preview", { method: "POST", body: JSON.stringify(draft) }, token);
+
+export const printLabel = (token: string, input: LabelDraft & { copies: number; requestId: string }) =>
+  request<LabelPrintResult>("/labels/prints", { method: "POST", body: JSON.stringify(input) }, token);
+
+export const listLabelPrints = (token: string, search = "") =>
+  request<LabelPrintRecord[]>(`/labels/prints?search=${encodeURIComponent(search)}`, {}, token);
+
+export const getLabelPrint = (token: string, id: string) =>
+  request<LabelPrintResult>(`/labels/prints/${encodeURIComponent(id)}`, {}, token);

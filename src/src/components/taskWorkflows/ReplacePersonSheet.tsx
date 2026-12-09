@@ -1,3 +1,4 @@
+import { SearchableList } from "@/components/SearchableList";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
@@ -156,22 +157,28 @@ export function ReplacePersonSheet({
             {!single && (
               <View style={styles.group}>
                 <Text style={styles.heading}>Who cannot come</Text>
-                {people.map((p) => (
-                  <Pressable
-                    key={p.id}
-                    onPress={() => {
-                      setFromUserId(p.id);
-                      setChosen("");
-                    }}
-                    accessibilityRole="button"
-                    accessibilityState={{ selected: fromUserId === p.id }}
-                    style={[styles.person, fromUserId === p.id && styles.personSelected]}
-                  >
-                    <Text style={styles.personName}>
-                      {p.name} ({p.count} item{p.count === 1 ? "" : "s"} left)
-                    </Text>
-                  </Pressable>
-                ))}
+                <SearchableList items={people} fields={(x) => [x.name]} label="Search who cannot come">
+                  {(shown) => (
+                    <ScrollView style={styles.list} contentContainerStyle={styles.group} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                      {shown.map((p) => (
+                        <Pressable
+                          key={p.id}
+                          onPress={() => {
+                            setFromUserId(p.id);
+                            setChosen("");
+                          }}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: fromUserId === p.id }}
+                          style={[styles.person, fromUserId === p.id && styles.personSelected]}
+                        >
+                          <Text style={styles.personName}>
+                            {p.name} ({p.count} item{p.count === 1 ? "" : "s"} left)
+                          </Text>
+                        </Pressable>
+                      ))}
+                    </ScrollView>
+                  )}
+                </SearchableList>
               </View>
             )}
 
@@ -181,22 +188,30 @@ export function ReplacePersonSheet({
                 <Text style={styles.muted}>Loading who is available…</Text>
               </View>
             ) : (
-              <>
-                <View style={styles.group}>
-                  <Text style={styles.heading}>Booked for {candidates.day}</Text>
-                  {booked.length === 0 ? (
-                    <Text style={styles.muted}>Nobody else is booked at this site that day.</Text>
-                  ) : (
-                    booked.map((p) => row(p, true))
-                  )}
-                </View>
-                {others.length > 0 && (
-                  <View style={styles.group}>
-                    <Text style={styles.heading}>Others at this site</Text>
-                    {others.map((p) => row(p, false))}
-                  </View>
-                )}
-              </>
+              <SearchableList items={[...booked, ...others]} fields={(x) => [x.name]} label="Search people">
+                {(shown) => {
+                  const shownBooked = booked.filter((x) => shown.includes(x));
+                  const shownOthers = others.filter((x) => shown.includes(x));
+                  return (
+                    <ScrollView style={styles.list} contentContainerStyle={styles.content} nestedScrollEnabled keyboardShouldPersistTaps="handled">
+                      <View style={styles.group}>
+                        <Text style={styles.heading}>Booked for {candidates.day}</Text>
+                        {booked.length === 0 ? (
+                          <Text style={styles.muted}>Nobody else is booked at this site that day.</Text>
+                        ) : (
+                          shownBooked.map((x) => row(x, true))
+                        )}
+                      </View>
+                      {shownOthers.length > 0 && (
+                        <View style={styles.group}>
+                          <Text style={styles.heading}>Others at this site</Text>
+                          {shownOthers.map((x) => row(x, false))}
+                        </View>
+                      )}
+                    </ScrollView>
+                  );
+                }}
+              </SearchableList>
             )}
 
             {notBooked && (
@@ -252,6 +267,7 @@ const styles = themedStyles(() =>
     muted: { fontSize: typography.small, color: colors.mutedForeground },
     heading: { fontSize: typography.tiny, fontWeight: "700", color: colors.mutedForeground, textTransform: "uppercase", letterSpacing: 0.5 },
     group: { gap: spacing.sm },
+    list: { maxHeight: 256 },
     loading: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
     person: {
       flexDirection: "row",

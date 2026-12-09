@@ -19,7 +19,7 @@ export default function MyReportsScreen() {
       {reports.length === 0 ? (
         <Text style={styles.muted}>You have not been given any reports yet. Ask your manager.</Text>
       ) : (
-        <SettingsSection title="Your reports">
+        <SettingsSection title="Reports">
           {reports.map((r) => (
             <SettingsRow key={r.key} icon={r.icon} title={r.title} sub={r.sub} onPress={() => router.push(r.to as never)} />
           ))}

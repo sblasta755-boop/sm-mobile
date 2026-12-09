@@ -107,6 +107,7 @@ export default function PlatformTabsLayout() {
           customer shell uses. */}
       <Tabs.Screen name="platform-feedback" options={{ href: null }} />
       <Tabs.Screen name="platform-notifications" options={{ href: null }} />
+      <Tabs.Screen name="platform-logins" options={{ href: null }} />
       <Tabs.Screen name="platform-organisation/[tenantId]" options={{ href: null }} />
       <Tabs.Screen name="platform-org-users/[tenantId]" options={{ href: null }} />
       <Tabs.Screen name="platform-org-user/[tenantId]" options={{ href: null }} />

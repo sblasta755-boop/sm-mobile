@@ -1,12 +1,15 @@
-import { useCallback, useEffect, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { AccessibilityInfo, Animated, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import Svg, { Path } from "react-native-svg";
+import { AddItemsSheet } from "@/components/AddItemsSheet";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { appAlert } from "@/components/Dialog";
 import { useSmartClean } from "@/features/store";
 import { decideTableOrder, getSessionOrders, voidTableOrderLine } from "@/api/client";
 import type { TableOrder, TableOrderLineDecision, TableSessionOrders } from "@/types/smartclean";
-import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
+import { colors, radius, shadows, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
 const POLL_MS = 10_000;
 const STATUS_LABEL: Record<TableOrder["status"], string> = {
@@ -30,8 +33,9 @@ interface Draft {
   decisions: Record<string, { accept: boolean; qty: number; reason: string }>;
 }
 
-/** The table's guest orders (accept, trim or decline) and its bill so far. */
-export function WaiterOrders({ sessionId, ended }: { sessionId: string; ended: boolean }) {
+/** The table's orders (accept, trim or decline, and add items) and its bill so far. */
+export function WaiterOrders({ sessionId, ended, readOnly = false, tableName }: { sessionId: string; ended: boolean; /** Management looking at the table: orders are shown, not actioned. */ readOnly?: boolean; tableName?: string }) {
+  const locked = ended || readOnly;
   useThemeVersion();
   const { state } = useSmartClean();
   const token = state.accessToken;
@@ -39,6 +43,7 @@ export function WaiterOrders({ sessionId, ended }: { sessionId: string; ended: b
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [declining, setDeclining] = useState<TableOrder | null>(null);
+  const [adding, setAdding] = useState(false);
   const [reason, setReason] = useState("");
 
   const load = useCallback(async () => {
@@ -92,37 +97,95 @@ export function WaiterOrders({ sessionId, ended }: { sessionId: string; ended: b
 
   return (
     <>
+      {data.canAddItems && !locked && token ? (
+        <>
+          <Button
+            variant="outline"
+            style={{ marginBottom: spacing.md }}
+            icon={<Ionicons name="add" size={18} color={colors.foreground} />}
+            onPress={() => setAdding(true)}
+          >
+            Add items
+          </Button>
+          <AddItemsSheet
+            token={token}
+            sessionId={sessionId}
+            tableName={tableName}
+            money={money}
+            visible={adding}
+            onClose={() => setAdding(false)}
+            onAdded={() => void load()}
+          />
+        </>
+      ) : null}
       {data.orders.length > 0 && (
-        <Card style={styles.section}>
-          <Text style={styles.label}>Guest orders</Text>
+        <View style={styles.panel}>
+          <Text style={styles.label}>Orders</Text>
           {[...data.orders].reverse().map((order) => {
             const waiting = order.status === "awaiting_confirmation";
+            const declined = order.status === "declined" || order.status === "cancelled";
+            const tone = waiting
+              ? { bg: colors.primary, fg: colors.primaryForeground }
+              : declined
+                ? { bg: colors.muted, fg: colors.mutedForeground }
+                : { bg: colors.successSoft, fg: colors.success };
             return (
               <View key={order.id} style={[styles.order, waiting && styles.orderWaiting]}>
                 <View style={styles.row}>
-                  <Text style={styles.orderTitle}>Order {order.number}</Text>
-                  <Text style={styles.hint}>{STATUS_LABEL[order.status]}</Text>
-                </View>
-                {order.lines.map((line) => (
-                  <View key={line.id} style={styles.row}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.body, line.status === "declined" && styles.struck]}>
-                        {line.qty} x {line.name}
-                        {line.options.length > 0 ? ` (${line.options.join(", ")})` : ""}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.orderTitle}>Order {order.number}</Text>
+                    {order.addedByStaff ? <Text style={styles.hint}>Added by waiter</Text> : null}
+                    {order.guestName ? (
+                      <Text style={styles.hint}>
+                        {order.addedByStaff ? "for" : "by"} {order.guestName}
                       </Text>
-                      {line.note ? <Text style={styles.hint}>Note: {line.note}</Text> : null}
-                      {line.status === "accepted" && line.qtyAccepted < line.qty ? <Text style={styles.warn}>Only {line.qtyAccepted} confirmed</Text> : null}
-                    </View>
-                    <Text style={styles.body}>{m(line.lineTotalMinor)}</Text>
-                    {!ended && line.qtyAccepted > 0 && (
-                      <Pressable onPress={() => removeLine(line.id, line.name)} hitSlop={8} accessibilityLabel={`Remove ${line.name}`}>
-                        <Text style={styles.remove}>Remove</Text>
-                      </Pressable>
-                    )}
+                    ) : null}
                   </View>
-                ))}
-                {order.note ? <Text style={styles.hint}>Guest note: {order.note}</Text> : null}
-                {waiting && !ended && (
+                  <View style={[styles.pill, { backgroundColor: tone.bg }]}>
+                    <Text style={[styles.pillText, { color: tone.fg }]}>{STATUS_LABEL[order.status]}</Text>
+                  </View>
+                </View>
+                <View style={styles.lines}>
+                  {order.lines.map((line) => (
+                    <View key={line.id} style={styles.lineRow}>
+                      <View style={styles.qty}>
+                        <Text style={styles.qtyText}>{line.qty}</Text>
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.body, line.status === "declined" && styles.struck]}>
+                          {line.name}
+                          {line.options.length > 0 ? ` (${line.options.join(", ")})` : ""}
+                        </Text>
+                        {line.note ? <Text style={styles.hint}>Note: {line.note}</Text> : null}
+                        {line.status === "accepted" && line.qtyAccepted < line.qty ? <Text style={styles.warn}>Only {line.qtyAccepted} confirmed</Text> : null}
+                      </View>
+                      <Text style={[styles.price, line.status === "declined" && styles.struck]}>{m(line.lineTotalMinor)}</Text>
+                      {!locked && line.qtyAccepted > 0 && (
+                        <Pressable
+                          onPress={() => removeLine(line.id, line.name)}
+                          hitSlop={8}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Remove ${line.name}`}
+                          style={({ pressed }) => [styles.removeBtn, pressed && { opacity: 0.6 }]}
+                        >
+                          <Ionicons name="close" size={14} color={colors.destructive} />
+                        </Pressable>
+                      )}
+                    </View>
+                  ))}
+                </View>
+                {(order.stations?.length ?? 0) > 0 || (order.unsent ?? 0) > 0 ? (
+                  <View>
+                    {order.stations?.map((s) => (
+                      <Text key={s.name} style={styles.hint}>
+                        {s.name}: {s.status === "ready" ? "Ready" : "Waiting"}
+                      </Text>
+                    ))}
+                    {(order.unsent ?? 0) > 0 ? <Text style={styles.hint}>{order.unsent} not sent to a station</Text> : null}
+                  </View>
+                ) : null}
+                {order.note ? <Text style={styles.hint}>{order.addedByStaff ? "Note" : "Guest note"}: {order.note}</Text> : null}
+                {waiting && !locked && (
                   <View style={styles.actions}>
                     <Button style={{ flex: 1 }} loading={busy} onPress={async () => { if (token) await run(() => decideTableOrder(token, order.id, { action: "accept_all" })); }}>
                       Accept all
@@ -142,27 +205,11 @@ export function WaiterOrders({ sessionId, ended }: { sessionId: string; ended: b
               </View>
             );
           })}
-        </Card>
+        </View>
       )}
 
       {bill && (bill.lines.length > 0 || bill.pendingCount > 0) && (
-        <Card style={styles.section}>
-          <Text style={styles.label}>Bill so far</Text>
-          {bill.lines.map((line, i) => (
-            <View key={i} style={styles.row}>
-              <Text style={[styles.body, { flex: 1 }]}>{line.qty} x {line.name}</Text>
-              <Text style={styles.body}>{m(line.lineTotalMinor)}</Text>
-            </View>
-          ))}
-          <View style={styles.divider} />
-          <View style={styles.row}><Text style={styles.hint}>Subtotal</Text><Text style={styles.body}>{m(bill.totals.subtotal)}</Text></View>
-          {bill.totals.service > 0 && <View style={styles.row}><Text style={styles.hint}>Service charge</Text><Text style={styles.body}>{m(bill.totals.service)}</Text></View>}
-          {bill.vatRateBp > 0 && <View style={styles.row}><Text style={styles.hint}>VAT {bill.vatRateBp / 100}%{bill.pricesIncludeVat ? " (included)" : ""}</Text><Text style={styles.body}>{m(bill.totals.vat)}</Text></View>}
-          <View style={styles.row}><Text style={styles.total}>Total</Text><Text style={styles.total}>{m(bill.totals.total)}</Text></View>
-          {bill.pendingCount > 0 && (
-            <Text style={styles.pendingNote}>{bill.pendingCount} item{bill.pendingCount > 1 ? "s" : ""} ({m(bill.pendingTotalMinor)}) not confirmed yet, so not on this bill.</Text>
-          )}
-        </Card>
+        <ReceiptPaper bill={bill} m={m} tableName={tableName} />
       )}
 
       <Modal visible={draft !== null} transparent animationType="slide" onRequestClose={() => setDraft(null)}>
@@ -221,24 +268,220 @@ export function WaiterOrders({ sessionId, ended }: { sessionId: string; ended: b
   );
 }
 
+const MONO = Platform.select({ ios: "Menlo", default: "monospace" });
+const TOOTH = 10;
+// Widths of the bars in the little barcode at the foot of the slip.
+const BARS = [2, 1, 3, 1, 1, 2, 3, 1, 2, 1, 1, 3, 2, 1, 3, 2, 1, 1, 2, 3, 1, 2, 1, 3, 1, 1, 2, 2, 3, 1];
+
+/** A row of points along the paper's top or bottom edge, so it looks torn off a till roll. */
+function TornEdge({ position }: { position: "top" | "bottom" }) {
+  const [width, setWidth] = useState(0);
+  const teeth = Math.max(1, Math.round(width / TOOTH));
+  const step = width / teeth;
+  let d = "";
+  for (let i = 0; i < teeth; i++) {
+    const x = i * step;
+    d +=
+      position === "top"
+        ? `M${x} ${TOOTH} L${x + step / 2} 0 L${x + step} ${TOOTH} Z `
+        : `M${x} 0 L${x + step / 2} ${TOOTH} L${x + step} 0 Z `;
+  }
+  return (
+    <View style={{ height: TOOTH }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      {width > 0 && (
+        <Svg width={width} height={TOOTH}>
+          <Path d={d} fill={colors.card} />
+        </Svg>
+      )}
+    </View>
+  );
+}
+
+function Dashed() {
+  return (
+    <View style={styles.dashedClip}>
+      <View style={styles.dashedLine} />
+    </View>
+  );
+}
+
+function ReceiptRow({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={styles.leaderRow}>
+      <Text style={styles.mono}>{label}</Text>
+      <Text style={styles.leader} numberOfLines={1}>{".".repeat(120)}</Text>
+      <Text style={styles.mono}>{value}</Text>
+    </View>
+  );
+}
+
+/** The bill drawn as a till receipt, the same as the guest sees: torn top and bottom edges, dotted item lines, totals
+ * and a barcode. It prints down the screen when it appears (skipped for reduced motion). */
+function ReceiptPaper({ bill, m, tableName }: { bill: NonNullable<TableSessionOrders["bill"]>; m: (n: number) => string; tableName?: string }) {
+  const reveal = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    let cancelled = false;
+    AccessibilityInfo.isReduceMotionEnabled()
+      .then((reduce) => {
+        if (cancelled) return;
+        if (reduce) return reveal.setValue(1);
+        Animated.timing(reveal, { toValue: 1, duration: 600, useNativeDriver: true }).start();
+      })
+      .catch(() => reveal.setValue(1));
+    return () => {
+      cancelled = true;
+    };
+  }, [reveal]);
+
+  const t = bill.totals;
+  const count = bill.lines.reduce((n, l) => n + l.qty, 0);
+  const now = new Date();
+  const stamp = `${now.toLocaleDateString(undefined, { day: "2-digit", month: "short", year: "numeric" })}  ${now.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
+
+  return (
+    <Animated.View
+      style={[
+        styles.paperWrap,
+        { opacity: reveal, transform: [{ translateY: reveal.interpolate({ inputRange: [0, 1], outputRange: [-10, 0] }) }] },
+      ]}
+    >
+      <TornEdge position="top" />
+      <View style={styles.paper}>
+        <View style={styles.paperHead}>
+          <View style={styles.paperIcon}>
+            <Ionicons name="receipt-outline" size={20} color={colors.primaryForeground} />
+          </View>
+          <Text style={styles.paperTitle}>{tableName ? `Table ${tableName}` : "Table"}</Text>
+          <Text style={styles.paperSub}>Bill so far</Text>
+          <Text style={styles.paperStamp}>{stamp}</Text>
+        </View>
+
+        <Dashed />
+        <View style={styles.leaderRow}>
+          <Text style={styles.colHead}>Qty · Item</Text>
+          <Text style={styles.colHead}>Amount</Text>
+        </View>
+        <View style={styles.paperLines}>
+          {bill.lines.map((line, i) => (
+            <View key={i} style={styles.paperLine}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.mono}>
+                  <Text style={styles.monoBold}>{line.qty}×</Text> {line.name}
+                </Text>
+                {line.options.length > 0 ? <Text style={styles.monoMuted}>{line.options.join(", ")}</Text> : null}
+              </View>
+              <Text style={styles.mono}>{m(line.lineTotalMinor)}</Text>
+            </View>
+          ))}
+        </View>
+        <Dashed />
+
+        <View style={{ gap: 4 }}>
+          <ReceiptRow label={`Subtotal (${count} item${count === 1 ? "" : "s"})`} value={m(t.subtotal)} />
+          {t.service > 0 && <ReceiptRow label={`Service ${bill.serviceChargeBp / 100}%`} value={m(t.service)} />}
+          {bill.vatRateBp > 0 && <ReceiptRow label={`VAT ${bill.vatRateBp / 100}%${bill.pricesIncludeVat ? " incl." : ""}`} value={m(t.vat)} />}
+        </View>
+
+        <View style={styles.doubleRule}>
+          <View style={styles.ruleLine} />
+          <View style={styles.ruleLine} />
+        </View>
+        <View style={styles.totalRow}>
+          <Text style={styles.totalLabel}>TOTAL</Text>
+          <Text style={styles.totalValue}>{m(t.total)}</Text>
+        </View>
+        <Dashed />
+
+        {bill.pendingCount > 0 && (
+          <View style={styles.pendingNote}>
+            <Ionicons name="time-outline" size={16} color={colors.warningForeground} />
+            <Text style={styles.pendingNoteText}>
+              {bill.pendingCount} item{bill.pendingCount > 1 ? "s" : ""} ({m(bill.pendingTotalMinor)}) not confirmed yet, so not on this bill.
+            </Text>
+          </View>
+        )}
+
+        <View style={styles.paperFoot}>
+          <Text style={styles.thanks}>THANK YOU</Text>
+          <View style={styles.barcode} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+            {BARS.map((w, i) => (
+              <View key={i} style={{ width: w, marginRight: 2, height: 36, backgroundColor: i % 2 === 0 ? colors.foreground : "transparent" }} />
+            ))}
+          </View>
+        </View>
+      </View>
+      <TornEdge position="bottom" />
+    </Animated.View>
+  );
+}
+
 const styles = themedStyles(() => StyleSheet.create({
-  section: { marginBottom: spacing.md, gap: spacing.xs },
-  label: { fontSize: typography.small, color: colors.mutedForeground, textTransform: "uppercase", letterSpacing: 0.5 },
-  order: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.sm, gap: spacing.xs, marginTop: spacing.xs },
-  orderWaiting: { borderColor: colors.primary, backgroundColor: colors.accent },
-  orderTitle: { fontSize: typography.h2, color: colors.foreground },
+  panel: {
+    marginBottom: spacing.md,
+    padding: spacing.lg,
+    gap: spacing.md,
+    borderRadius: radius.xl + 6,
+    borderWidth: 1,
+    borderColor: colors.border,
+    backgroundColor: colors.card,
+    ...shadows.card,
+  },
+  label: { fontSize: typography.tiny, fontWeight: "700", color: colors.mutedForeground, textTransform: "uppercase", letterSpacing: 1.2 },
+  order: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.xl + 2, padding: spacing.md, gap: spacing.md },
+  orderWaiting: { borderColor: colors.primary, backgroundColor: `${colors.primary}0D` },
+  orderTitle: { fontSize: typography.h2, fontWeight: "800", color: colors.foreground },
+  pill: { paddingHorizontal: spacing.sm + 2, paddingVertical: 4, borderRadius: radius.round },
+  pillText: { fontSize: typography.tiny, fontWeight: "700" },
+  lines: { gap: spacing.sm },
+  lineRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm },
+  qty: { minWidth: 26, height: 26, paddingHorizontal: 6, borderRadius: radius.md, alignItems: "center", justifyContent: "center", backgroundColor: colors.muted },
+  qtyText: { fontSize: typography.small, fontWeight: "800", color: colors.foreground },
+  price: { fontSize: typography.body, fontWeight: "600", color: colors.foreground, fontVariant: ["tabular-nums"] },
+  removeBtn: { width: 24, height: 24, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: `${colors.destructive}14` },
   row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
   body: { fontSize: typography.body, color: colors.foreground },
   hint: { fontSize: typography.small, color: colors.mutedForeground },
   warn: { fontSize: typography.small, color: colors.warning },
   struck: { textDecorationLine: "line-through", color: colors.mutedForeground },
-  remove: { fontSize: typography.small, color: colors.destructive, textDecorationLine: "underline" },
-  actions: { flexDirection: "row", gap: spacing.xs, alignItems: "center", flexWrap: "wrap", marginTop: spacing.xs },
-  divider: { height: 1, backgroundColor: colors.border, marginVertical: spacing.xs },
-  total: { fontSize: typography.h2, color: colors.foreground },
-  pendingNote: { fontSize: typography.small, color: colors.foreground, backgroundColor: colors.accent, padding: spacing.sm, borderRadius: radius.md },
-  backdrop: { flex: 1, backgroundColor: colors.overlay, alignItems: "center", justifyContent: "center", padding: spacing.lg },
-  modalCard: { width: "100%", maxWidth: 420, gap: spacing.sm },
+  actions: { flexDirection: "row", gap: spacing.xs, alignItems: "center", flexWrap: "wrap" },
+  paperWrap: { marginBottom: spacing.md, marginHorizontal: spacing.xs },
+  paper: { paddingHorizontal: spacing.xl, paddingVertical: spacing.lg, gap: spacing.md, backgroundColor: colors.card },
+  paperHead: { alignItems: "center", gap: 4 },
+  paperIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary, marginBottom: spacing.xs },
+  paperTitle: { fontFamily: MONO, fontSize: typography.h1, fontWeight: "700", letterSpacing: 3, textTransform: "uppercase", color: colors.foreground },
+  paperSub: { fontFamily: MONO, fontSize: typography.small, letterSpacing: 2, textTransform: "uppercase", color: colors.mutedForeground },
+  paperStamp: { fontFamily: MONO, fontSize: typography.small, color: colors.mutedForeground },
+  dashedClip: { height: 1, overflow: "hidden" },
+  dashedLine: { height: 3, borderWidth: 1, borderStyle: "dashed", borderColor: colors.mutedForeground, borderRadius: 0 },
+  colHead: { fontFamily: MONO, fontSize: typography.tiny, letterSpacing: 1.5, textTransform: "uppercase", color: colors.mutedForeground },
+  paperLines: { gap: spacing.sm },
+  paperLine: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md },
+  mono: { fontFamily: MONO, fontSize: 13, color: colors.foreground },
+  monoBold: { fontFamily: MONO, fontSize: 13, fontWeight: "700", color: colors.foreground },
+  monoMuted: { fontFamily: MONO, fontSize: typography.small, color: colors.mutedForeground },
+  leaderRow: { flexDirection: "row", alignItems: "flex-end", justifyContent: "space-between", gap: 4 },
+  leader: { flex: 1, fontFamily: MONO, fontSize: 13, color: colors.border, overflow: "hidden" },
+  doubleRule: { gap: 2 },
+  ruleLine: { height: 1, backgroundColor: colors.mutedForeground },
+  totalRow: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between" },
+  totalLabel: { fontFamily: MONO, fontSize: typography.h2, fontWeight: "700", letterSpacing: 3, color: colors.foreground },
+  totalValue: { fontFamily: MONO, fontSize: typography.title, fontWeight: "700", color: colors.foreground },
+  pendingNote: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm, padding: spacing.md, borderRadius: radius.lg, backgroundColor: colors.warningSoft },
+  pendingNoteText: { flex: 1, fontSize: typography.small, color: colors.warningForeground },
+  paperFoot: { alignItems: "center", gap: spacing.sm, marginTop: spacing.sm },
+  thanks: { fontFamily: MONO, fontSize: typography.small, letterSpacing: 4, color: colors.foreground },
+  barcode: { flexDirection: "row", opacity: 0.7 },
+  backdrop: { flex: 1, backgroundColor: colors.overlay, justifyContent: "flex-end" },
+  modalCard: {
+    width: "100%",
+    gap: spacing.md,
+    padding: spacing.lg,
+    paddingBottom: spacing.xl,
+    borderBottomLeftRadius: 0,
+    borderBottomRightRadius: 0,
+    borderTopLeftRadius: radius.xl + 10,
+    borderTopRightRadius: radius.xl + 10,
+  },
   reviewLine: { gap: spacing.xs, paddingVertical: spacing.sm, borderBottomWidth: 1, borderBottomColor: colors.border },
   chip: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.round, paddingHorizontal: spacing.md, paddingVertical: spacing.xs },
   chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },

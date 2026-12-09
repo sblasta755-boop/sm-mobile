@@ -6,8 +6,11 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "@/components/Screen";
 import { PillSelector, StackedBar } from "@/components/PlatformHomeKit";
 import { appAlert } from "@/components/Dialog";
+import { Button } from "@/components/Button";
+import * as DocumentPicker from "expo-document-picker";
 import { useSmartClean } from "@/features/store";
 import {
+  importPlatformOrganisation,
   listPlatformOrganisations,
   setPlatformOrganisationState,
   type PlatformOrganisation,
@@ -95,6 +98,29 @@ export default function PlatformOrganisations() {
     return query.trim() ? rows : [...rows].sort((a, b) => a.name.localeCompare(b.name));
   }, [organisations, filter, query, flagged]);
 
+  const [importing, setImporting] = useState(false);
+
+  async function importArchive() {
+    if (!state.accessToken) return;
+    const picked = await DocumentPicker.getDocumentAsync({
+      type: ["application/zip", "application/x-zip-compressed", "application/octet-stream"],
+      copyToCacheDirectory: true,
+      multiple: false,
+    });
+    if (picked.canceled || !picked.assets?.[0]) return;
+    const asset = picked.assets[0];
+    setImporting(true);
+    try {
+      const result = await importPlatformOrganisation(state.accessToken, asset.uri, asset.name);
+      appAlert("Organisation imported", `${result.name} is in, and suspended until you reactivate it.`);
+      await load();
+    } catch (err) {
+      appAlert("Could not import", err instanceof Error ? err.message : "Please try again.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   async function reactivate(org: PlatformOrganisation) {
     if (!state.accessToken) return;
     // Reactivating restores access for everyone, so it is asked about first (it used to happen on one tap).
@@ -126,6 +152,10 @@ export default function PlatformOrganisations() {
 
   return (
     <Screen title="Organisations">
+      <Button variant="outline" loading={importing} onPress={() => void importArchive()}>
+        Import organisation
+      </Button>
+
       <PillSelector
         value={filter}
         onChange={setFilter}

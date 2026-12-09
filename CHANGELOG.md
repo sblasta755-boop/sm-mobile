@@ -3,6 +3,325 @@
 Own versioning (not the store version in `app.json`): `MAJOR.MINOR.PATCH`. MAJOR = breaking change, MINOR = new feature, PATCH = fix or internal change.
 Newest first. One entry per piece of work.
 
+## 1.38.0 - 2026-12-09
+Needs backend 1.41.0.
+### Added
+- Events (module, off until an operator switches it on): current, draft and past events with search, and an event screen showing its build, live and teardown times in the event's own time zone.
+- Managers create or edit an event in three steps (basics, timeline, sites), publish it, take it live, close it, archive it, delete a draft, or copy it to a new start date. Buttons lock until the server answers.
+- Events appear as a shortcut on the manager, supervisor and staff home screens when the module is on.
+
+## 1.37.0 - 2026-12-08
+Needs backend 1.40.0 and a new APK.
+### Added
+- Table alerts have buttons that work from the lock screen and a paired watch, on their own "Table service" channel with a stronger vibration.
+- Wear OS watch app: waiting tables, ready orders, I'm going, Attended and Need help. Installed by hand, see the workspace's `docs/wear-os-install.md`.
+- My Tables shows tables waiting for a waiter, with I'm going. Notification settings links and removes watches.
+### Fixed
+- Tapping an alert while the app was closed opens the right screen.
+
+## 1.36.1 - 2026-12-08
+- Labels: clearer print screen. Preview first, then label, product and details in cards, one-tap dates and products, and "Start over".
+
+## 1.36.0 - 2026-12-08
+Needs backend 1.39.0 and a new APK.
+### Added
+- Label printing (module `labels`): print food-prep and custom labels, with preview, copies, history, products and templates (size, rows, font, text size, logos).
+- Android: prints to a Brother QL printer over USB when the build includes Brother's SDK (see `modules/label-printer/libs/README.md`). Otherwise, and on iPhone, through the phone's print screen or a shared PDF.
+
+## 1.35.0 - 2026-12-08
+Needs backend 1.38.0.
+### Added
+- Leaderboard for supervisors and managers, from the home screen: a tab per role plus an Everyone view.
+- My progress: a "Ways to earn" list for your role, and your position within your role.
+
+## 1.34.0 - 2026-12-07
+Needs backend 1.37.0. No native module change, so this goes out as an update.
+### Added
+- Prep orders: for anyone who receives orders for a station (kitchen, bar), a live list with search and a Ready button, reached from the home screen and from the new-order alert.
+- The table screen shows whether each station has the order ready, and flags items sent nowhere. The waiter is alerted when it is ready.
+- Stations are set up on the web app.
+
+## 1.33.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- The **Add items** button is hidden where the venue has switched it off.
+
+## 1.32.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Table service: **Add items** on a table you serve. Search or browse the menu, pick options and notes, and they go straight onto the bill (for the whole table, or one guest in a party).
+
+## 1.31.1 - 2026-12-07
+No native module change, so this goes out as an update.
+### Fixed
+- Split tables: asking for a part gives you that part instead of adding a new one. Parts in use show "In use", and when none is free you are told to ask a waiter to add a part.
+
+## 1.31.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Changed
+- Long lists in pop-ups stop growing at a set height, scroll, and can be searched: replace a person, and the sites a manager owns.
+
+## 1.30.1 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Hand over a table or part: a search field to find a colleague by name. A long list stops growing and scrolls.
+
+## 1.30.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Attendance: **Print register** for a day, week, month, year or any date range (up to a year), for all sites or one, the same layout as the web app. Print it, or share it as PDF, Excel or CSV. Adds the `xlsx` package (JavaScript only).
+
+## 1.29.1 - 2026-12-07
+No native module change, so this goes out as an update.
+### Changed
+- Supervisor home: Tables is now a tile, second after Task board, in place of the "Tables now" card added in 1.29.0. It shows open and at-risk tables and opens the floor, where each can be closed. Both stay at the front even when another shortcut has something waiting.
+
+## 1.29.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Editing a team member: the Role, Site and Status dropdowns always have a search box, even when the list is short.
+
+## 1.23.1 - 2026-12-06
+No native module change, so this goes out as an update.
+### Fixed
+- Managers and supervisors saw a "Management report" button, and the Reports row in Profile opened the management report directly. Both now open the Reports screen with the full list of reports, like the web app.
+
+## 1.29.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Supervisor home: the "Tables now" card (as on the managers' home) right under the shortcuts, with open tables, which need someone and a Close button on each; tapping a table opens it. Shows only when the organisation uses table service.
+
+## 1.28.2 - 2026-12-07
+No native module change, so this goes out as an update.
+### Fixed
+- Table screen: Acknowledge, "I've been to this table", Bill presented and Snooze take one action at a time, with a spinner and the other buttons locked until the server answers. Accept/Decline on a share request, Split, Hand over, Merge back and Ask to split also ignore a second tap while one is sending.
+
+## 1.28.1 - 2026-12-07
+No native module change, so this goes out as an update.
+### Fixed
+- Scanning a table that is already split into parts only said "Choose a part" with nothing to choose. The scan result (and My Tables' typed code) now lists the parts: "Open" for one you serve, and "Ask {waiter} to share part A" for one somebody else serves; the waiter accepts and you get a new part. When the table is already at its most parts it says so instead.
+
+## 1.28.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Scan: a table somebody else serves now offers "Ask {waiter} to split this table". It waits for their answer (Cancel, and Ask again after a decline or no answer) and opens your part when they accept.
+- Table screen: when a colleague asks to share the table you serve, an Accept / Decline card appears at the top. Accepting splits the table and gives them a part.
+
+## 1.27.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Added
+- Table splitting on the table screen: "Split table" (2 to 4 parts), "Add a part", "Hand over" to a clocked-in colleague and "Merge back", in sheets that match the web app. Each part is its own table ("Table 12 A") in My Tables and the manager floor. Scanning a split table you do not serve says who has each part.
+
+## 1.26.0 - 2026-12-07
+No native module change, so this goes out as an update.
+### Fixed
+- Table screen: a refused action (Acknowledge, attend, Bill presented, Snooze, the clean check) now shows an alert instead of a message at the bottom of a long page, and "not clocked in" also shows a banner at the top with a Clock in button. (Night shifts being refused after midnight is fixed in backend 1.30.0.)
+
+## 1.25.0 - 2026-12-06
+No native module change, so this goes out as an update.
+### Changed
+- Table screen: guest requests still waiting are folded into one card per kind with a count ("Needs help x17"), the longest wait and each distinct note once. "Acknowledge all (17)" answers the card in one tap; a new ask afterwards starts a new card at one. Same for a table nobody has taken yet.
+
+## 1.24.0 - 2026-12-06
+No native module change, so this goes out as an update.
+### Added
+- A table closed by management is marked "Closed by management" in My Tables history and the timeline, and on the closed table's screen.
+### Changed
+- The End table sheet is redesigned to match the web app exactly: reasons with a short description each, a segmented payment method, a cleaning-task note, a management notice naming the waiter, and End table / Cancel.
+- On a table's screen, management only views it and can close it ("Close this table"); attending, acknowledging, bill and order actions are the waiter's.
+
+## 1.23.0 - 2026-12-06
+No native module change, so this goes out as an update.
+### Added
+- Tables screen for managers (organisation admins, operations managers, site managers, supervisors): every open table on their sites, worst first, with search, a Close button on each and a link to the table analytics. No new tab: it opens from the "Tables now" and "Guest requests" home cards.
+### Fixed
+- Tapping "Tables now" or "Guest requests" sent managers to the waiter's My Tables, which turned them back to their home.
+
+## 1.22.0 - 2026-12-06
+No native module change, so this goes out as an update.
+### Added
+- Table analytics screen for managers and supervisors, opened from "Table analytics" on the Tables now home card: headline figures, tables per day, busiest times, guest response speed, how tables ended, time at the table, ratings, searchable waiter and table lists, and menu best sellers (managers only), for 7, 30 or 90 days.
+
+## 1.21.2 - 2026-12-05
+No native module change, so this goes out as an update.
+### Fixed
+- Sync banner: identical rejected changes share one row with a count and one "Dismiss all"; a clock event refused as too old no longer offers Retry; the message now says "This work was not recorded." like the web app.
+- A discarded change cannot come back from a late update.
+
+## 1.21.1 - 2026-12-05
+No native module change, so this goes out as an update.
+### Fixed
+- Closing a table from the manager home: supervisors, site managers, operations managers and admins were sent back to their home when they opened a table, because the table screen sat inside the field app. It now also opens from a shared route (`/table-session/:id`), with Back returning to where they came from.
+
+
+## 1.21.0 - 2026-12-04
+No native module change, so this goes out as an update.
+### Added
+- Manager home, Tables now: a Close button on every open table (Close asks how it ended: paid with the payment method, walked out, moved, duplicate or other). The list view now shows every open table, not only the ones that need someone, and the summary view lists them under the counts.
+- Tables now and Guest requests rows open that table's own screen instead of My Tables, which is empty for a manager. A manager can end the table from there too.
+### Changed
+- The End table sheet is one shared component, used by the table screen and the home card.
+
+
+## 1.20.0 - 2026-12-04
+No native module change, so this goes out as an update.
+### Added
+- Manager home: Tables now, Guest requests and Guest ratings cards, in Classic and Custom home (same views as the web console). Add them from Customise home; they show only when the organisation uses table service, and tapping one opens Tables.
+
+## 1.19.1 - 2026-12-04
+### Fixed
+- Notifications, Mark all read: it now clears every unread notification the server holds for the person, not only the newest ones the app had loaded.
+
+## 1.19.0 - 2026-12-04
+No native module change, so this goes out as an update.
+### Added
+- Games, Edit game: the same "Tell the registered players" switch, and the confirmation of how many were emailed.
+
+## 1.18.0 - 2026-12-04
+No native module change, so this goes out as an update.
+### Added
+- Games: Edit game on a game that has not started. Change the name, player limit, season and, for a tournament, the format and match length; move the start earlier or later (the expected end moves with it). The start and format lock a set time before the start, with a note saying so.
+- Games, Rules tab: the same "Editing a game" setting for how long before the start the time and format lock.
+
+## 1.17.0 - 2026-12-04
+Sign-in analytics for platform operators. No native module change, so this goes out as an update.
+### Added
+- Platform dashboard: Sign-ins screen with the same sections as the web console (Overview, Security, Devices, Places, Sessions, Events, Settings), the 7 days to 1 year range, an organisation picker with search, a searchable event log and CSV export through the share sheet, and the retention setting.
+
+## 1.16.0 - 2026-12-04
+Export and import an organisation. Adds the native module `expo-document-picker`, so this needs a new build, not an update.
+### Added
+- Platform organisation screen: Export organisation (shares the .zip). Organisations list: Import organisation (pick a .zip). Imported organisations arrive suspended.
+
+## 1.15.0 - 2026-12-04
+Delete an organisation, operator side. No migration.
+### Added
+- Platform organisation screen: a Delete organisation button with a type-the-name confirmation and an optional reason.
+
+## 1.14.1 - 2026-12-03
+Fix. No migration.
+### Fixed
+- The "too far" distance map showed only its footer on Android; the map frame now has a fixed height so it draws.
+
+## 1.14.0 - 2026-12-03
+House-rule pictures and templates, staff side. No migration.
+### Added
+- 26 pictures to choose from and the same 29 rule templates in three packs, with search; add all or ticked ones.
+
+
+## 1.13.0 - 2026-12-03
+House rules, staff side. No migration.
+### Added
+- Games > House rules: add, edit, reorder, hide and delete the venue's rules. Signs are designed and printed from the web app, like QR codes.
+
+
+## 1.12.0 - 2026-12-03
+Game banners, staff side. No migration.
+### Added
+- A Banner step when creating a game or template (organisation default, theme, one colour, or an uploaded picture with a darkening level), and a Banner tab in Games to set the organisation default, with a live preview.
+
+
+## 1.11.0 - 2026-12-03
+Entry fee refunds, staff side. No migration.
+### Added
+- Game screen: a Refunds list with Mark refunded for players owed money back, and refunded players; refund labels on the payment status.
+
+
+## 1.10.0 - 2026-12-03
+Entry fees and configurable registration, staff side.
+### Added
+- New game and template editor: an "Entry and registration" step (entry fee, ways to pay, recommended way, how-to-pay text, pay link, everyone must have paid to start; name and surname; cellphone off, asked or required).
+- Game screen: an entry-fee summary and, per player, how they said they would pay with Mark paid, Waive and Undo. Players enter and pay in the web app.
+
+## 1.9.0 - 2026-12-03
+Project rule: long forms are multi-step, matching the web app.
+### Added
+- `FormSteps`: a long form as a few short steps on one screen, with a progress bar, Back and Next, and the real action on the last step.
+### Changed
+- The long Games screens are now multi-step: New game (The game, Rules or Scoring, Pool tables, When and who), template editor (Basics, Match rules and limits, Announcement), New announcement, New recurring game and question set (Details, Questions).
+
+## 1.7.0 - 2026-12-03
+Final polish of the Games module (phase 7 of `docs/plans/games-module-plan.md`).
+### Changed
+- Wording that said "tournament" where any game can be meant now says "game" (screen title, cancel, load error and search messages). Tournament-only parts keep it.
+
+## 1.6.0 - 2026-12-03
+Trivia host, and a new look for the Games tabs and leaderboards, matching the web app (phase 6 of `docs/plans/games-module-plan.md`). Players answer in the web app (`/play/g/<id>`).
+### Added
+- New game: choose "Trivia" (no tables or bracket, speed bonus switch). The game screen has the question editor before it starts (choices, right answer, points, seconds, reorder, import a question set, save as a set) and host controls with answers per choice and live scores. A Questions tab and a question set screen (create, edit, archive, paste CSV).
+### Changed
+- Leaderboard: the leader in a card filled with the organisation's primary colour, the next two outlined, then a row per player with a points bar. Season leaderboards use it too.
+- Games tabs: a sideways-scrolling bar with icons; the active tab uses the primary colour.
+- `domain/trivia.ts` shares helpers with the web client.
+
+## 1.5.0 - 2026-12-03
+Announcements, recurring games and merge, matching the web app (phase 5 of `docs/plans/games-module-plan.md`).
+### Added
+- Games: an Announcements tab (search, create with kind, site, optional game, channels, audience with a count, reminders, send now or later, cancel), a Recurring tab (create, pause, resume), an Announce button on a game, and "Merge into another account" on a player.
+- `domain/games.ts`: `SERIES_WEEKDAYS` and `seriesRuleLabel`.
+
+## 1.4.0 - 2026-12-03
+Player accounts, staff side (phase 4 of `docs/plans/games-module-plan.md`). Player-facing pages (`/play`, `/play/g/<id>`) are the web app.
+### Added
+- Games: a Players tab for people who run games (server-side search, a count when more exist) and a player screen with contact details, results, table visits, and block or unblock with confirmation.
+
+## 1.3.0 - 2026-12-03
+Seasons and super tournaments, matching the web app (phase 3b of `docs/plans/games-module-plan.md`).
+### Added
+- Games: a Seasons tab (search, archived switch, new, edit, archive), a season form (name, site, YYYY-MM-DD dates, points for 1st to 4th) and a season leaderboard screen.
+- New game: season chips and "Invite winners of earlier games" (who, how many places, which period, other sites). Templates that carry a rule prefill it.
+- Game screen: season name; for a game with a rule, "Who qualifies" and "Invite qualifiers" with the outcome listed; invited players are marked "qualified".
+- `domain/games.ts` shares the qualification and season helpers with the web client (tests added; 586 pass).
+
+## 1.2.0 - 2026-12-03
+Best-of-N matches on the phone, matching web 1.2.0 (needs backend 1.2.0).
+### Added
+- New game and template screens: "Match length" chips (single game, best of 3, 5 or 7; longer semi-finals and final for a knockout, never shorter than earlier rounds).
+- Game screen: a series match shows each player's frames and "Best of N"; tap a player to count a frame (the frame that reaches the total decides the match) and "Undo last frame" takes one back, asking first if that undoes later results. Round-robin standings show frames won and lost.
+- `domain/games.ts`: `matchConfig`, `fromMatchConfig`, `lengthConfig`, `clampLength`, `bestOfLabel` (tested); `components/MatchLength.tsx`.
+
+## 1.1.0 - 2026-12-03
+Game templates on the phone, matching web 1.1.0 (needs backend 1.1.0).
+### Added
+- Games > Templates tab: search, archived switch, Use, Duplicate, Edit, Archive/Restore and Delete (asks first).
+- New template / edit screen (`games/template`): format, name pattern, player limit, length, registration close, and the announcement (title, message, channels, reminders). Also reached from a game's "Save as template", which keeps its settings and tables for its site.
+- New game screen: "Start from" chips (or `?template=`) prefill name, format, player limit and tables; a blank name uses the template's pattern.
+- `domain/games.ts`: `renderPattern` and `templateSummary` (tested); API client calls for templates.
+### Changed
+- "New tournament" is "New game".
+
+## 1.0.0 - 2026-12-03
+Tournaments become Games, matching backend 1.0.0 and web 1.0.0 (plan: `docs/plans/games-module-plan.md`). First phase, the rename; behaviour unchanged. Breaking: needs the new backend.
+### Changed (breaking)
+- Screens moved from `/tournaments` to `/games` (`app/(shared)/games/`: list, new, detail); the Home tile is "Games" (key `games`, flag `games` in `homeTiles`); `useTournamentsOn` is `useGamesOn` and checks the `games` module.
+- API client calls `/games`; the leaderboard's `tournaments` count is `games`. Bracket types keep their tournament names.
+- `domain/games.ts` (was `domain/tournament.ts`); tests renamed; 17 tests across games and home tiles pass.
+
+## 0.17.0 - 2026-12-03
+### Added
+- My Tables > Table history: every table you served, with Today, 7, 30 and 90 day views, the number of tables and paid bills, and a timeline for each table (opened, guests joined, requests and how fast they were answered, orders, bill, closed, rating) with the date and time of every step. Needs backend 0.24.0.
+
+## 0.16.1 - 2026-12-01
+### Added
+- A name the guests gave their table (when the venue allows it) shows on the table's card in My Tables and at the top of the table screen.
+### Fixed
+- Opening one of your own tables showed "Not Found" when the app was newer than the server. The table screen now falls back to opening the table the old way when the server does not have the new lookup yet.
+
+
+## 0.16.0 - 2026-12-01
+### Fixed
+- Opening a table notification for a table nobody has claimed used to land on "Table session not found". It now opens a screen that says the table is unclaimed, lists what guests asked for and how long they have waited, and offers "Scan the table QR to take it". A table another waiter has, or one that is over, gets its own plain message instead of an error.
+### Changed
+- Table notifications now begin with the table ("Table 12: needs help") and say only what is needed to act (set by the server).
+
+## 0.15.0 - 2026-12-01
+### Changed
+- My Tables is cleaner and calmer, in the same style as the guest menu. "Claim a table" is now one tap row (no heavy black button); Open / Need attention / Requests sit in a single summary strip; each active table shows its number in a rounded tile with its status and time beside it, a softer warning note when it may be leaving, and "I've been to this table" as a full-width action along the card's bottom edge. Recently ended tables are one tidy grouped list. Cards fade in and give press feedback (no animation when the phone asks for reduced motion).
+- Second pass for a more premium feel: "Claim a table" is now a gradient hero card in the brand colour with a glass QR tile and a round scan button; larger corner radii and softer shadows on the summary strip, table cards and ended list; bigger summary numbers; a firmer press effect.
+- The table screen (opened from My Tables) gets the same treatment. A hero summary shows the table number, status, how long it has been open and whether the guest has joined (the duplicated title and the long QR explainer are gone). "May be leaving" is a tinted alert with bullet reasons and a clear "I've been to this table" button; "Bill requested" and Pending requests are tidy cards with one-tap actions. Guest orders show a quantity badge, price and a small round remove button instead of an underlined "Remove", with a status pill per order. "Bill so far" reads like a receipt with a highlighted total. "Bill presented" is a single tap row and "End table session" a quiet outlined button. On the phone the end, snooze, review and decline dialogs now slide up as bottom sheets.
+- "Bill so far" on the table screen is now drawn as a till receipt, like the guest's own bill in the menu: torn zigzag top and bottom edges, the table name and time at the top, item lines in a typewriter font, dotted leaders between each total and its amount, a double rule above a bold TOTAL, and a barcode at the foot. It prints down the screen when it appears (not with reduced motion).
+- Pending requests on the table screen are redesigned, in plain colours (no gradients). Each request is its own card with an icon and colour for what it is (needs help, wants the menu, wants the bill, a complaint, a compliment), how long it has been waiting (amber after 5 minutes, red after 10), the guest's note as a quote, and a full-width Acknowledge button. Complaints are listed first, then the longest-waiting, and a count shows beside the heading.
+
 ## 0.14.0 - 2026-11-27
 ### Changed
 - The Maintenance job screen now matches the PWA's job panel: the job name with its site, place and when it was reported; a "what is needed next" card with a progress bar, what is stopping it, one main button, Remind and More actions; then folding sections for What is wrong (with a photo grid you can open full size), Quotes, What it cost, Payments and Activity (shown in words, newest first, with a note box). Folded or open is remembered on the phone.

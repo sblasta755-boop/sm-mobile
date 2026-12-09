@@ -27,7 +27,7 @@ import {
 } from "@/theme";
 
 /** My points, position, streak and badges. Only the person's own numbers: the server never
- * sends anyone else's name or points (managers see the named leaderboard on the web). */
+ * sends anyone else's name or points (managers have the named leaderboard screen). */
 export default function ProgressScreen() {
   const homePath = useHomePath();
   useThemeVersion(); // re-render with the new colours when the theme changes
@@ -93,6 +93,9 @@ export default function ProgressScreen() {
             <Text style={styles.rank}>
               {rankLabel(progress.rank, progress.of)}
             </Text>
+            <Text style={styles.mutedSmall}>
+              Compared with others as {progress.roleLabel}
+            </Text>
           </Card>
 
           <View style={styles.statRow}>
@@ -120,9 +123,24 @@ export default function ProgressScreen() {
               </View>
             ))}
             <Text style={styles.mutedSmall}>
-              Points count once a reviewer approves your work. Only you see your
-              own points; your manager sees the full list.
+              Only you see your own points; your manager sees the full list.
             </Text>
+          </Card>
+
+          <Card style={styles.section}>
+            <Text style={styles.sectionTitle}>Ways to earn</Text>
+            {progress.ways.map((way) => (
+              <View key={way.label} style={styles.way}>
+                <View style={styles.wayText}>
+                  <Text style={styles.lineLabel}>{way.label}</Text>
+                  <Text style={styles.mutedSmall}>{way.help}</Text>
+                </View>
+                <Text style={styles.linePoints}>
+                  {way.upTo ? "up to " : ""}
+                  {way.points}
+                </Text>
+              </View>
+            ))}
           </Card>
 
           <Text style={styles.sectionTitle}>Badges</Text>
@@ -205,6 +223,8 @@ const styles = themedStyles(() =>
       marginBottom: spacing.xs,
     },
     line: { flexDirection: "row", justifyContent: "space-between" },
+    way: { flexDirection: "row", gap: spacing.md },
+    wayText: { flex: 1, minWidth: 0 },
     lineLabel: { fontSize: typography.body, color: colors.foreground },
     linePoints: {
       fontSize: typography.body,

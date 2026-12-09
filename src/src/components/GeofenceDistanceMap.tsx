@@ -40,6 +40,7 @@ export function GeofenceDistanceMap({
 
   return (
     <View style={styles.wrap}>
+      <View style={styles.mapFrame}>
       <WebView
         source={{ html }}
         style={styles.webview}
@@ -47,9 +48,7 @@ export function GeofenceDistanceMap({
         javaScriptEnabled
         domStorageEnabled
         mixedContentMode="always"
-        // Android draws a WebView blank inside a sliding Modal unless it has its own layer.
-        androidLayerType="hardware"
-        collapsable={false}
+        nestedScrollEnabled
         scrollEnabled={false}
         // The map is a static illustration of the rejection, not an
         // interactive browsing surface - block navigation away from
@@ -57,6 +56,7 @@ export function GeofenceDistanceMap({
         // to open in this same WebView).
         onShouldStartLoadWithRequest={(request) => request.url.startsWith("about:") || request.url.startsWith("data:")}
       />
+      </View>
       <View style={styles.footer}>
         <Text style={styles.footerText}>
           You&apos;re <Text style={styles.footerStrong}>{Math.round(distanceMeters)}m</Text> away
@@ -138,9 +138,16 @@ const styles = themedStyles(() => StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
   },
-  webview: {
-    height: 220,
+  // Fixed-height frame with a flex:1 WebView inside - a WebView given only its own
+  // height collapses to nothing on Android when it sits in a Modal sheet.
+  mapFrame: {
+    height: 240,
     width: "100%",
+    backgroundColor: "#eef3f5",
+  },
+  webview: {
+    flex: 1,
+    backgroundColor: "#eef3f5",
   },
   footer: {
     flexDirection: "row",

@@ -40,6 +40,7 @@
     "expo-contacts": "~15.0.11",
     "expo-dev-client": "~6.0.21",
     "expo-device": "~8.0.10",
+    "expo-document-picker": "~14.0.8",
     "expo-file-system": "~19.0.24",
     "expo-font": "~14.0.12",
     "expo-image": "~3.0.11",
@@ -67,7 +68,8 @@
     "react-native-svg": "^15.13.0",
     "react-native-web": "^0.21.0",
     "react-native-webview": "13.15.0",
-    "room-scan": "file:./modules/room-scan"
+    "room-scan": "file:./modules/room-scan",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "devDependencies": {
     "@expo/ngrok": "^4.1.3",

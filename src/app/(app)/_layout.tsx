@@ -151,6 +151,7 @@ export default function AppTabsLayout() {
       <Tabs.Screen name="site-layout/photo-backdrop" options={{ href: null }} />
       <Tabs.Screen name="site-layout/sketch" options={{ href: null }} />
       <Tabs.Screen name="site-layout/scan" options={{ href: null }} />
+      <Tabs.Screen name="tables/history" options={{ href: null }} />
       <Tabs.Screen name="tables/[sessionId]" options={{ href: null }} />
     </Tabs>
   );

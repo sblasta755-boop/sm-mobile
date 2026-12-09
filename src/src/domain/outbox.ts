@@ -34,6 +34,8 @@ export interface OutboxMutation {
   status: "pending" | "sending" | "rejected";
   attempts: number;
   error?: string;
+  /** False when replaying it can never succeed (a clock event past the age limit): Retry is hidden. */
+  retryable?: boolean;
 }
 
 interface ChecklistLike {

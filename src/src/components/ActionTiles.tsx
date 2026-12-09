@@ -17,10 +17,20 @@ export type ActionTile = {
   hint?: string;
   /** A count pill on the tile, for something that needs attention. */
   badge?: number;
+  /** Keeps its place at the front, whatever else has something waiting (a priority shortcut). */
+  pinned?: boolean;
 };
 
 /** The most tiles a home screen shows at once. More than this and the last one becomes "More". */
 export const MAX_TILES = 4;
+
+/** Pinned shortcuts stay first, in the order given; of the rest, those with something waiting come first. */
+function orderShortcuts<T extends { badge?: number; pinned?: boolean }>(items: T[]): T[] {
+  return [...items].sort((a, b) =>
+    a.pinned || b.pinned ? Number(!!b.pinned) - Number(!!a.pinned) : (b.badge ? 1 : 0) - (a.badge ? 1 : 0),
+  );
+}
+
 
 /**
  * Shortcuts: at most four, in a tidy two-by-two grid of solid tiles - no icons, just a small pill
@@ -38,7 +48,7 @@ export function ActionTiles({ items, max = MAX_TILES }: { items: ActionTile[]; m
   const signature = items.map((i) => `${i.key}\u0000${i.label}\u0000${i.hint ?? ""}`).join("|");
   useEffect(() => {
     if (items.length === 0) return;
-    const ordered = [...items].sort((a, b) => (b.badge ? 1 : 0) - (a.badge ? 1 : 0));
+    const ordered = orderShortcuts(items);
     const over = ordered.length > max;
     const pick = (i: ActionTile) => ({ key: i.key, label: i.label, hint: i.hint });
     reportTiles({
@@ -50,7 +60,7 @@ export function ActionTiles({ items, max = MAX_TILES }: { items: ActionTile[]; m
   if (items.length === 0) return null;
 
   // What needs attention first, otherwise in the order given.
-  const ordered = [...items].sort((a, b) => (b.badge ? 1 : 0) - (a.badge ? 1 : 0));
+  const ordered = orderShortcuts(items);
   const overflow = ordered.length > max;
   const shown = overflow ? ordered.slice(0, max - 1) : ordered;
   const rest = overflow ? ordered.slice(max - 1) : [];

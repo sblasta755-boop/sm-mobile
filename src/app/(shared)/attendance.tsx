@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Button } from "@/components/Button";
 import { OnShiftNow } from "@/components/OnShiftNow";
+import { PrintRegister } from "@/components/PrintRegister";
 import { Screen } from "@/components/Screen";
 import { TimesheetView } from "@/components/TimesheetView";
 import { useSmartClean } from "@/features/store";
@@ -43,6 +44,9 @@ export default function AttendanceNowScreen() {
         ))}
       </View>
       {view === "timesheet" ? <TimesheetView /> : <OnShiftNow sites={mySites} />}
+      {currentUser && ["org_admin", "operations_manager", "site_manager", "supervisor"].includes(currentUser.role) && (
+        <PrintRegister />
+      )}
       {currentUser && ["org_admin", "operations_manager", "site_manager", "supervisor"].includes(currentUser.role) && (
         <Button variant="outline" onPress={() => router.push("/attendance-report" as never)}>
           Attendance reports

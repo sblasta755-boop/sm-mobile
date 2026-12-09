@@ -1002,6 +1002,10 @@ export interface TableSession {
   locationName?: string;
   waiterId: string;
   waiterName?: string;
+  /** The part of a split table ("A", "B"...). `locationName` already includes it ("Table 12 B"). */
+  section?: string | null;
+  /** Waiters waiting to hear whether they may share this table; the serving waiter answers them. */
+  splitRequests?: { id: string; requesterId: string; requesterName?: string | null; createdAt: string }[];
   status: WaiterSessionStatus;
   /** The short-lived signed token currently displayed on the waiter's
    * screen as a QR - see the backend's app.services.
@@ -1012,6 +1016,8 @@ export interface TableSession {
   qrToken?: string;
   qrTokenExpiresAt?: string;
   customerJoinedAt?: string;
+  /** What the guests called their table, when the venue lets them. */
+  tableNickname?: string | null;
   billRequestedAt?: string;
   lastBillReminderAt?: string;
   billReminderCount?: number;
@@ -1025,6 +1031,9 @@ export interface TableSession {
   endedAt?: string;
   endReason?: WaiterSessionEndReason;
   endNote?: string;
+  /** Management closed it rather than the waiter serving it, and who. */
+  endedByManagement?: boolean;
+  endedByName?: string | null;
   previousSessionId?: string;
   /** Set once the claim flow's "is this table clean?" prompt has been
    * answered for this session - true means a cleaning Task was
@@ -1048,6 +1057,17 @@ export interface TableRequest {
   acknowledgedBy?: string;
 }
 
+/** What a table notification opens: the session, or why there is none. See the backend's TableSessionController.resolve. */
+export interface TableResolve {
+  state: "session" | "unclaimed" | "elsewhere" | "gone";
+  session?: TableSession | null;
+  locationId?: string | null;
+  locationName?: string | null;
+  siteName?: string | null;
+  servedByName?: string | null;
+  requests: TableRequest[];
+}
+
 /** The three-outcome response from claiming a table's QR - see the
  * backend's TableSessionController.claim. Exactly one of `claimed` /
  * `blocked` / `takeoverOffered` is meaningfully true at once. */
@@ -1063,6 +1083,26 @@ export interface TableSessionClaimResult {
   servedByName?: string;
   takeoverOffered?: boolean;
   staleSignal?: string;
+  /** A split table with no part chosen: each part, who serves it and whether it is yours. */
+  sections?: { label: string; servedByName?: string | null; mine: boolean; sessionId: string; requestable?: boolean }[] | null;
+  /** Blocked by another waiter's table that can be split: ask them to share it. */
+  splitRequestable?: boolean;
+  /** The part the blocked answer is about, passed back when asking. */
+  section?: string | null;
+}
+
+/** A waiter's request to the serving waiter to share a table (split it and give them a part). */
+export interface TableSplitRequestRecord {
+  id: string;
+  status: "pending" | "accepted" | "declined" | "cancelled" | "expired";
+  sessionId: string;
+  locationName?: string | null;
+  requesterId: string;
+  requesterName?: string | null;
+  servedByName?: string | null;
+  createdAt: string;
+  /** The part the asker got, once accepted. */
+  newSessionId?: string | null;
 }
 
 /** A waiter's own aggregate customer rating - see GET /table-sessions/
@@ -1094,9 +1134,57 @@ export interface TableOrder {
   number: number;
   status: "awaiting_confirmation" | "accepted" | "partially_accepted" | "declined" | "cancelled";
   note?: string | null;
+  guestName?: string | null;
   placedAt: string;
   declineReason?: string | null;
+  /** A waiter added it themselves, straight onto the bill. */
+  addedByStaff?: boolean;
   lines: TableOrderLine[];
+  /** Staff view, at a site with order stations: where it was sent and how far each is. */
+  stations?: { name: string; status: "waiting" | "ready" }[];
+  /** Confirmed items no station takes. */
+  unsent?: number;
+}
+
+/** One station's share of a confirmed order. */
+export interface PrepTicket {
+  id: string;
+  stationId: string;
+  stationName: string;
+  siteName: string;
+  orderNumber: number;
+  tableName: string;
+  waiterName?: string | null;
+  note?: string | null;
+  status: "waiting" | "ready";
+  sentAt: string;
+  /** This person receives for the station, so may mark it ready. */
+  canAct: boolean;
+  lines: { id: string; name: string; qty: number; removed: boolean; options: string[]; note?: string | null }[];
+}
+
+export interface PrepState {
+  stations: { id: string; name: string; siteName: string; canAct: boolean }[];
+  tickets: PrepTicket[];
+}
+
+/** What a waiter can add to the table they serve: the menu as it stands now, and who in a party it could be for. */
+export interface AddItemsMenu {
+  money: { currency: string };
+  categories: { id: string; name: string; section?: string | null }[];
+  items: {
+    id: string;
+    categoryId: string;
+    name: string;
+    description?: string | null;
+    priceMinor: number;
+    isAvailable: boolean;
+    scheduleOpen?: boolean;
+    scheduleLabel?: string | null;
+    options: { name: string; required?: boolean; max?: number; choices: { id?: string | null; name: string; priceMinor: number }[] }[];
+  }[];
+  guests: { id: string; name: string }[];
+  maxQty: number;
 }
 
 export interface TableLiveBill {
@@ -1114,6 +1202,8 @@ export interface TableSessionOrders {
   orders: TableOrder[];
   bill: TableLiveBill | null;
   canOrder: boolean;
+  /** This site lets the serving waiter add items. */
+  canAddItems?: boolean;
 }
 
 export interface PendingTableOrder {

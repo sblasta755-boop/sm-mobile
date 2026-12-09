@@ -106,15 +106,25 @@ describe("maintenance payments", () => {
   });
 });
 
-describe("tournaments tile", () => {
+describe("games tile", () => {
   const base = {
     hourlyCompliance: false, roundsToClaim: 0, correctiveActions: false, openCorrective: { count: 0 },
     stock: false, incidents: false, hasQr: false, schedule: false, progress: false,
   };
   it("appears only when the module is on", () => {
-    expect(homeTiles({ ...base, tournaments: false }).some((t) => t.key === "tournaments")).toBe(false);
-    const tile = homeTiles({ ...base, tournaments: true }).find((t) => t.key === "tournaments");
-    expect(tile?.action).toEqual({ kind: "route", path: "/tournaments" });
+    expect(homeTiles({ ...base, games: false }).some((t) => t.key === "games")).toBe(false);
+    const tile = homeTiles({ ...base, games: true }).find((t) => t.key === "games");
+    expect(tile?.action).toEqual({ kind: "route", path: "/games" });
   });
 });
 
+
+describe("the Events tile", () => {
+  it("appears only when the module is on, and opens the Events screen", () => {
+    const base = { hourlyCompliance: false, roundsToClaim: 0, correctiveActions: false, openCorrective: { count: 0 }, stock: false, incidents: false, hasQr: false, schedule: false, progress: false };
+    expect(homeTiles(base).map((t) => t.key)).not.toContain("events");
+    const tiles = homeTiles({ ...base, events: true });
+    expect(tiles.map((t) => t.key)).toEqual(["events"]);
+    expect(tiles[0].action.path).toBe("/events");
+  });
+});

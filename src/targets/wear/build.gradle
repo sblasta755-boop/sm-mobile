@@ -1,0 +1,63 @@
+// The Wear OS app. Copied into the generated android/ project at prebuild by plugins/with-wear-app.js, which also
+// writes wear.properties (app id, API address and version, the same as the phone build's).
+apply plugin: "com.android.application"
+apply plugin: "org.jetbrains.kotlin.android"
+apply plugin: "org.jetbrains.kotlin.plugin.compose"
+
+def wear = new Properties()
+file("wear.properties").withInputStream { wear.load(it) }
+
+android {
+    namespace "za.co.soma360.wear"
+    compileSdk 36
+
+    defaultConfig {
+        // The same id as the phone app, so Android treats them as one product.
+        applicationId wear.getProperty("applicationId")
+        minSdk 30
+        targetSdk 35
+        versionCode 1
+        versionName wear.getProperty("versionName")
+        buildConfigField "String", "API_BASE_URL", "\"${wear.getProperty("apiBaseUrl")}\""
+        resValue "string", "app_name", wear.getProperty("appName")
+    }
+
+    signingConfigs {
+        debug {
+            // Use the phone app's debug key when there is one, so local builds match.
+            def shared = rootProject.file("app/debug.keystore")
+            if (shared.exists()) {
+                storeFile shared
+                storePassword "android"
+                keyAlias "androiddebugkey"
+                keyPassword "android"
+            }
+        }
+    }
+    buildTypes {
+        release {
+            // CI replaces this with the release key (scripts/android-signing.init.gradle).
+            signingConfig signingConfigs.debug
+            minifyEnabled false
+        }
+    }
+    buildFeatures {
+        compose true
+        buildConfig true
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+    kotlinOptions {
+        jvmTarget = "17"
+    }
+}
+
+dependencies {
+    implementation "androidx.activity:activity-compose:1.9.3"
+    implementation "androidx.lifecycle:lifecycle-runtime-compose:2.8.7"
+    implementation "androidx.wear.compose:compose-material:1.4.1"
+    implementation "androidx.wear.compose:compose-foundation:1.4.1"
+    implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1"
+}
