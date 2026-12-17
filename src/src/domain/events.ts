@@ -96,6 +96,7 @@ export type EventFormValues = {
   teardownEnd: string;
   siteIds: string[];
   ownSites: boolean;
+  modules: string[];
 };
 
 export const blankEventForm = (): EventFormValues => ({
@@ -110,6 +111,7 @@ export const blankEventForm = (): EventFormValues => ({
   teardownEnd: "",
   siteIds: [],
   ownSites: false,
+  modules: ["incidents", "noticeboard"],
 });
 
 /** The form for an existing event; moments show as "YYYY-MM-DD HH:mm". */
@@ -127,6 +129,7 @@ export function formFromEvent(e: SomaEvent): EventFormValues {
     teardownEnd: typed(e.teardownEnd),
     siteIds: [...e.siteIds],
     ownSites: e.ownSites,
+    modules: [...(e.modules ?? [])],
   };
 }
 
@@ -161,6 +164,7 @@ export function inputFromForm(f: EventFormValues): EventInput {
     teardownEnd: f.teardownEnd.trim() ? normalizeWall(f.teardownEnd) : null,
     siteIds: f.siteIds,
     ownSites: f.ownSites,
+    modules: f.modules,
   };
 }
 
@@ -208,6 +212,117 @@ export const FIELD_HELP = {
   liveStart: "When guests can come in. This is the start of the event itself.",
   liveEnd: "When the event ends for guests.",
   teardownEnd:
-    "When packing up is finished. The event closes itself then and its sites switch off. Leave empty to close when doors close.",
-  sites: "The venues or areas that make up the event. Staff at these sites will see the event.",
+    "When packing up is finished. The event closes itself then: its workspace becomes read-only and its staff accounts switch off. Leave empty to close when doors close.",
+  modules:
+    "Each event gets its own workspace when you publish it: its own sites, staff, tasks and records, kept apart from your organisation and from other events. Choose what the workspace can do.",
+  workspace:
+    "This event's own workspace. Set up its sites, rooms and staff there. Nothing in it mixes with your organisation or other events.",
 } as const;
+
+/** What each module does inside an event workspace (keys from EVENT_MODULE_CHOICES on the server). */
+export const EVENT_MODULES: Record<string, { label: string; help: string }> = {
+  incidents: { label: "Incidents", help: "Staff and guests report problems by QR; the control room follows them up." },
+  noticeboard: { label: "Noticeboard", help: "Briefings and notices for event staff, with read receipts." },
+  scheduling: { label: "Scheduling", help: "Book staff onto shifts at each site for each day." },
+  wayfinding: { label: "Wayfinding", help: "Guests scan a QR to find gates, stages, toilets and first aid." },
+  wall_screens: { label: "Wall screens", help: "Live displays for a control room or a staff area." },
+  checklist_templates: { label: "Checklists", help: "Reusable checklists for gates, stalls and opening and closing." },
+  inspections: { label: "Inspections", help: "Scored walk-arounds of each site." },
+  stock: { label: "Stock", help: "Consumables and stock counts per site." },
+  assets: { label: "Assets", help: "Radios, barriers and equipment handed out and returned." },
+  maintenance: { label: "Maintenance", help: "Faults and contractor jobs during build and the event." },
+  task_workflows: { label: "Task workflows", help: "Step-by-step work with sign-off, such as gate opening." },
+};
+
+export const moduleLabel = (key: string) => EVENT_MODULES[key]?.label ?? key;
+
+/** What the event page says about the event's workspace, by state. */
+export function workspaceNote(e: Pick<SomaEvent, "hasWorkspace" | "status">): string {
+  if (e.hasWorkspace) return FIELD_HELP.workspace;
+  if (e.status === "draft")
+    return "Publish the event to make its own workspace. It starts empty and stays apart from your organisation.";
+  if (e.status === "scheduled" || e.status === "live")
+    return "This event has no workspace yet. Open workspace makes it: it starts empty and stays apart from your organisation.";
+  return "This event closed before events had their own workspaces, so it has none.";
+}
+
+/** One short line for the events list. */
+export function workspaceStatus(e: Pick<SomaEvent, "hasWorkspace" | "status">): string {
+  if (e.hasWorkspace) return "Workspace ready";
+  if (e.status === "draft") return "Workspace made when published";
+  if (e.status === "scheduled" || e.status === "live") return "Workspace made when you open it";
+  return "No workspace";
+}
+
+
+/** "45 min", "3 h", "2 d": a short span for countdowns. */
+export function shortSpan(ms: number): string {
+  const min = Math.max(1, Math.round(Math.abs(ms) / 60_000));
+  if (min < 60) return `${min} min`;
+  const h = Math.round(min / 60);
+  if (h < 48) return `${h} h`;
+  return `${Math.round(h / 24)} d`;
+}
+
+type Moments = Pick<SomaEvent, "status" | "buildStart" | "liveStart" | "liveEnd" | "teardownEnd">;
+
+/** One line on where the event stands now, e.g. "Doors open in 3 h" or "Live, ends in 5 h". */
+export function countdown(e: Moments, now = Date.now()): string {
+  const t = (iso: string) => new Date(iso).getTime();
+  if (e.status === "draft") return "Draft, not published yet";
+  if (e.status === "archived") return "Archived";
+  if (e.status === "closed" || now >= t(e.teardownEnd)) return `Ended ${shortSpan(now - t(e.teardownEnd))} ago`;
+  if (now < t(e.buildStart)) {
+    return t(e.buildStart) === t(e.liveStart)
+      ? `Doors open in ${shortSpan(t(e.liveStart) - now)}`
+      : `Build starts in ${shortSpan(t(e.buildStart) - now)}`;
+  }
+  if (now < t(e.liveStart)) return `Build under way, doors open in ${shortSpan(t(e.liveStart) - now)}`;
+  if (now < t(e.liveEnd)) return `Doors open, closing in ${shortSpan(t(e.liveEnd) - now)}`;
+  return `Teardown, ends in ${shortSpan(t(e.teardownEnd) - now)}`;
+}
+
+export type TrackStop = { key: string; label: string; iso: string; reached: boolean };
+
+/** The stops on the event's timeline (build and teardown only when they differ) and how far along "now" is (0 to 1). */
+export function timelineTrack(e: Moments, now = Date.now()): { stops: TrackStop[]; progress: number } {
+  const stops: TrackStop[] = [];
+  const add = (key: string, label: string, iso: string) =>
+    stops.push({ key, label, iso, reached: now >= new Date(iso).getTime() });
+  if (e.buildStart !== e.liveStart) add("build", "Build", e.buildStart);
+  add("open", "Doors open", e.liveStart);
+  add("close", "Doors close", e.liveEnd);
+  if (e.teardownEnd !== e.liveEnd) add("teardown", "Teardown ends", e.teardownEnd);
+  const from = new Date(stops[0].iso).getTime();
+  const to = new Date(stops[stops.length - 1].iso).getTime();
+  const progress = to > from ? Math.min(1, Math.max(0, (now - from) / (to - from))) : now >= to ? 1 : 0;
+  return { stops, progress };
+}
+
+/** The doors-open day as a calendar block: { weekday: "Fri", day: "18", month: "Dec" } in the event's zone. */
+export function dateBlock(iso: string, timeZone: string): { weekday: string; day: string; month: string } {
+  const parts = new Intl.DateTimeFormat("en-GB", { timeZone, weekday: "short", day: "numeric", month: "short" }).formatToParts(new Date(iso));
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
+  return { weekday: get("weekday"), day: get("day"), month: get("month") };
+}
+
+/** "Brought in 1 site: 12 rooms and tables, 30 menu items, 2 checklists." */
+export function broughtInSummary(t: {
+  sites: number;
+  rooms: number;
+  checklists: number;
+  stockItems: number;
+  menuItems: number;
+}): string {
+  if (!t.sites) return "Those sites are already in the event";
+  const parts = [
+    [t.rooms, "room and table", "rooms and tables"],
+    [t.menuItems, "menu item", "menu items"],
+    [t.checklists, "checklist", "checklists"],
+    [t.stockItems, "stock item", "stock items"],
+  ]
+    .filter(([n]) => (n as number) > 0)
+    .map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+  const head = `Brought in ${t.sites} site${t.sites === 1 ? "" : "s"}`;
+  return parts.length ? `${head}: ${parts.join(", ")}.` : `${head}.`;
+}

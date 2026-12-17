@@ -1,5 +1,13 @@
 import {
+  EVENT_MODULES,
   badgeLabel,
+  broughtInSummary,
+  countdown,
+  dateBlock,
+  timelineTrack,
+  moduleLabel,
+  workspaceNote,
+  workspaceStatus,
   timelineRows,
   blankEventForm,
   inputFromForm,
@@ -98,5 +106,67 @@ describe("timelineRows", () => {
   it("keeps them when they differ", () => {
     const set = { ...e, buildStart: "2027-03-01T08:00:00Z", teardownEnd: "2027-03-05T08:00:00Z" };
     expect(timelineRows(set).map(([, v]) => v)).toEqual([set.buildStart, set.liveStart, set.liveEnd, set.teardownEnd]);
+  });
+});
+
+describe("event modules", () => {
+  it("a new event starts with incidents and the noticeboard, and sends its modules", () => {
+    const f = { ...blankEventForm(), name: "Fest", liveStart: "2027-03-03 10:00", liveEnd: "2027-03-04 10:00" };
+    expect(f.modules).toEqual(["incidents", "noticeboard"]);
+    expect(inputFromForm(f).modules).toEqual(["incidents", "noticeboard"]);
+  });
+  it("names every module and falls back to the key", () => {
+    for (const key of Object.keys(EVENT_MODULES)) expect(moduleLabel(key)).not.toBe(key);
+    expect(moduleLabel("something_new")).toBe("something_new");
+  });
+});
+
+describe("workspace wording", () => {
+  it("tells each state apart", () => {
+    expect(workspaceStatus({ hasWorkspace: true, status: "live" })).toBe("Workspace ready");
+    expect(workspaceStatus({ hasWorkspace: false, status: "draft" })).toBe("Workspace made when published");
+    expect(workspaceStatus({ hasWorkspace: false, status: "live" })).toBe("Workspace made when you open it");
+    expect(workspaceNote({ hasWorkspace: false, status: "closed" })).toMatch(/has none/);
+  });
+});
+
+describe("countdown and track", () => {
+  const H = 3_600_000;
+  const base = Date.parse("2027-03-03T08:00:00Z");
+  const e = {
+    status: "scheduled" as const,
+    buildStart: new Date(base).toISOString(),
+    liveStart: new Date(base + 10 * H).toISOString(),
+    liveEnd: new Date(base + 20 * H).toISOString(),
+    teardownEnd: new Date(base + 30 * H).toISOString(),
+  };
+  it("says where the event stands", () => {
+    expect(countdown(e, base - 3 * H)).toBe("Build starts in 3 h");
+    expect(countdown(e, base + 7 * H)).toBe("Build under way, doors open in 3 h");
+    expect(countdown({ ...e, status: "live" }, base + 15 * H)).toBe("Doors open, closing in 5 h");
+    expect(countdown({ ...e, status: "live" }, base + 25 * H)).toBe("Teardown, ends in 5 h");
+    expect(countdown({ ...e, status: "draft" }, base)).toBe("Draft, not published yet");
+    expect(countdown({ ...e, status: "closed" }, base + 30 * H + 72 * H)).toBe("Ended 3 d ago");
+  });
+  it("leaves out build and teardown when there are none, and measures progress", () => {
+    const short = { ...e, buildStart: e.liveStart, teardownEnd: e.liveEnd };
+    expect(timelineTrack(short, base).stops.map((s) => s.key)).toEqual(["open", "close"]);
+    const mid = timelineTrack(e, base + 15 * H);
+    expect(mid.stops.map((s) => s.reached)).toEqual([true, true, false, false]);
+    expect(mid.progress).toBeCloseTo(0.5);
+  });
+  it("draws the doors-open day as a calendar block", () => {
+    expect(dateBlock("2027-03-03T22:30:00Z", "Africa/Johannesburg")).toEqual({ weekday: "Thu", day: "4", month: "Mar" });
+  });
+});
+
+describe("broughtInSummary", () => {
+  it("says what came over, and when nothing did", () => {
+    expect(broughtInSummary({ sites: 1, rooms: 12, checklists: 1, stockItems: 0, menuItems: 30 })).toBe(
+      "Brought in 1 site: 12 rooms and tables, 30 menu items, 1 checklist.",
+    );
+    expect(broughtInSummary({ sites: 0, rooms: 0, checklists: 0, stockItems: 0, menuItems: 0 })).toBe(
+      "Those sites are already in the event",
+    );
   });
 });

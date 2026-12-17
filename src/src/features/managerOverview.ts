@@ -7,7 +7,7 @@ import { useLeaveOn } from "@/features/leave";
 import { useNoticeboardOn } from "@/features/noticeboard";
 import { useEventsOn } from "@/features/events";
 import { useScheduleOn } from "@/features/schedule";
-import { useHasModule } from "@/features/modules";
+import { useHasModule, useModules } from "@/features/modules";
 
 export type Glyph = keyof typeof Ionicons.glyphMap;
 export type Shortcut = { key: string; label: string; icon: Glyph; to: string };
@@ -27,7 +27,10 @@ export function useManagerOverviewData() {
   const eventsOn = useEventsOn();
   const wayfindingOn = useHasModule("wayfinding");
   const labelsOn = useHasModule("labels");
+  const carWashOn = useModules().has("car_wash");
   const layoutOn = useHasModule("site_layout");
+  // Opt-in module: only once bootstrap says it is on (useHasModule would fail open). Any role may verify an order.
+  const verificationOn = useModules().has("verification");
 
   // org_admin and operations_manager are tenant-wide and carry no siteIds; they legitimately see every site.
   // A site_manager's list is their own. Mirrors is_site_scoped server-side.
@@ -62,6 +65,9 @@ export function useManagerOverviewData() {
 
   const shortcuts: Shortcut[] = [
     { key: "report", label: "Reports", icon: "document-text-outline", to: "/my-reports" },
+    ...(verificationOn
+      ? [{ key: "verification", label: "Verify an order", icon: "scan-outline" as Glyph, to: "/verification" }]
+      : []),
     ...(scheduleOn ? [{ key: "schedule", label: "Schedule", icon: "calendar-outline" as Glyph, to: "/schedule" }] : []),
     ...(canUsePayroll ? [{ key: "payruns", label: "Pay runs", icon: "cash-outline" as Glyph, to: "/pay-runs" }] : []),
     ...(noticeboardOn ? [{ key: "noticeboard", label: "Noticeboard", icon: "megaphone-outline" as Glyph, to: "/noticeboard" }] : []),
@@ -69,6 +75,7 @@ export function useManagerOverviewData() {
     ...(leaveOn ? [{ key: "leave", label: "Leave", icon: "airplane-outline" as Glyph, to: "/leave" }] : []),
     ...(canOpenStock ? [{ key: "stock", label: "Stock", icon: "cube-outline" as Glyph, to: "/stock" }] : []),
     ...(labelsOn ? [{ key: "labels", label: "Print labels", icon: "pricetag-outline" as Glyph, to: "/labels" }] : []),
+    ...(carWashOn ? [{ key: "car-wash", label: "Car wash", icon: "car-outline" as Glyph, to: "/car-wash" }] : []),
     ...(wayfindingOn
       ? [
           { key: "signs", label: "Wayfinding signs", icon: "compass-outline" as Glyph, to: "/install-beacon" },

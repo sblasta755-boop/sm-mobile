@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { Pressable, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "@/components/Screen";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import { TriviaHost } from "@/components/TriviaHost";
+import { VersusOverlay } from "@/components/VersusOverlay";
+import { CelebrationOverlay } from "@/components/CelebrationOverlay";
+import { PredictionSettings } from "@/components/PredictionSettings";
 import { METHOD_LABEL, PAYMENT_STATUS_LABEL, formatMoney } from "@/domain/payment";
 import { StatusBadge } from "@/components/StatusBadge";
 import { appAlert } from "@/components/Dialog";
@@ -17,6 +20,8 @@ import {
   fillGameQualifiers,
   getGame,
   getGameRights,
+  hideGameVersus,
+  showGameVersus,
   listGameSeasons,
   previewGameQualifiers,
   removeGameEntrant,
@@ -60,6 +65,8 @@ export default function GameDetailScreen() {
   const [canRun, setCanRun] = useState(false);
   const [filter, setFilter] = useState("");
   const [busy, setBusy] = useState(false);
+  // Who the last "Show VS" could not notify, for the host to call out.
+  const [missed, setMissed] = useState<string[]>([]);
   const [seasonName, setSeasonName] = useState("");
   const [qualifiers, setQualifiers] = useState<QualifierResult | null>(null);
   const seasonId = view?.seasonId ?? null;
@@ -232,6 +239,18 @@ export default function GameDetailScreen() {
     void run();
   };
 
+  // Returns the promise so the button stays busy until the server answers.
+  const showVersus = async (m: TournamentMatch) => {
+    try {
+      const next = await showGameVersus(token, view.id, m.round, m.position);
+      setView(next);
+      // A note on the screen, not a pop-up: the reveal is on top of this one.
+      if (next.called) setMissed(next.called.notReached);
+    } catch (e) {
+      appAlert("Could not show it", e instanceof Error ? e.message : undefined);
+    }
+  };
+
   const frame = (m: TournamentMatch, side: "a" | "b") =>
     change(
       (c) => addGameFrame(token, view.id, m.round, m.position, side, c),
@@ -280,6 +299,16 @@ export default function GameDetailScreen() {
               : view.tables.map((t) => t.name).join(", ") || "No tables"}
           </Text>
         </Card>
+
+        {view.watchUrl && view.status !== "draft" && view.status !== "cancelled" && (
+          <Button
+            variant="outline"
+            icon={<Ionicons name="share-social-outline" size={18} color={colors.primary} />}
+            onPress={() => Share.share({ message: `Watch ${view.name} live: ${view.watchUrl}` })}
+          >
+            Share watch link
+          </Button>
+        )}
 
         {canRun && view.edit?.canEdit && (
           <Button
@@ -401,6 +430,12 @@ export default function GameDetailScreen() {
         {!isTrivia && rounds.length > 0 && (
           <View style={styles.stack}>
             <Text style={styles.heading}>Bracket</Text>
+            {missed.length > 0 && (
+              <Card>
+                <Text style={styles.title}>Call them over</Text>
+                <Text style={styles.muted}>No alerts on for {missed.join(" and ")}.</Text>
+              </Card>
+            )}
             {canRun && view.status === "running" && (
               <Text style={styles.muted}>
                 Tap a player to record them as the winner.
@@ -486,6 +521,22 @@ export default function GameDetailScreen() {
                         </Pressable>
                       );
                     })}
+                    {!!m.votes && m.votes.a + m.votes.b > 0 && (
+                      <View style={[styles.player, styles.seriesFoot]}>
+                        <Text style={styles.muted}>
+                          Predictions {m.votes.a} - {m.votes.b}
+                        </Text>
+                      </View>
+                    )}
+                    {canRun && view.status === "running" && !!m.a && !!m.b && !m.winner && m.status !== "bye" && (
+                      <Button
+                        variant="ghost"
+                        icon={<Ionicons name="flash" size={16} color={colors.primary} />}
+                        onPress={() => showVersus(m)}
+                      >
+                        Show VS
+                      </Button>
+                    )}
                     {m.bestOf > 1 && m.status !== "bye" && (
                       <View style={[styles.player, styles.seriesFoot]}>
                         <Text style={styles.muted}>
@@ -508,6 +559,30 @@ export default function GameDetailScreen() {
             ))}
           </View>
         )}
+
+        <CelebrationOverlay card={view.celebration} />
+        {canRun && !isTrivia && view.status !== "completed" && view.status !== "cancelled" && (
+          <PredictionSettings token={token} view={view} onView={setView} />
+        )}
+        {!!view.guessers?.length && (
+          <Card>
+            <Text style={styles.title}>Best guessers</Text>
+            {view.guessers.map((g, i) => (
+              <View key={g.username} style={styles.row}>
+                <Text style={styles.muted}>
+                  {i + 1}. {g.name}
+                </Text>
+                <Text style={styles.muted}>
+                  {g.correct} of {g.total}
+                </Text>
+              </View>
+            ))}
+          </Card>
+        )}
+        <VersusOverlay
+          card={view.versus}
+          onEnd={canRun ? async () => setView(await hideGameVersus(token, view.id)) : undefined}
+        />
 
         {view.standings.length > 0 && view.format === "round_robin" && (
           <View style={styles.stack}>
@@ -690,7 +765,7 @@ export default function GameDetailScreen() {
                     {p.seed ? `#${p.seed}  ` : ""}
                     {p.name}{" "}
                     <Text style={styles.muted}>
-                      @{p.username}
+                      {p.isGuest ? "Guest" : `@${p.username}`}
                       {p.qualifiedFromGameId ? " · qualified" : ""}
                     </Text>
                   </Text>

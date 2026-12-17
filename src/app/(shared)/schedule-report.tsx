@@ -8,6 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "@/components/Screen";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
+import { PeriodPicker } from "@/components/PeriodPicker";
 import { appAlert } from "@/components/Dialog";
 import {
   listBookablePeople,
@@ -29,12 +30,13 @@ import { stampReportFooter } from "@/domain/pdfFooter";
 import { buildScheduleReportHtml } from "@/domain/scheduleReportHtml";
 import {
   SCHEDULE_REPORTS,
-  addDays,
   buildScheduleReport,
   reportCsv,
   reportRange,
   type ScheduleReportKind,
 } from "@/domain/scheduleReports";
+import { periodFor } from "@/domain/period";
+import { monthRange } from "@/domain/scheduleDates";
 import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -58,8 +60,8 @@ export default function ScheduleReportScreen() {
   const [kind, setKind] = useState<ScheduleReportKind>("weekly");
   const [siteId, setSiteId] = useState(() => sites[0]?.id ?? "");
   const [date, setDate] = useState(today);
-  const [start, setStart] = useState(today);
-  const [end, setEnd] = useState(addDays(today, 6));
+  const [start, setStart] = useState(() => monthRange(today).start);
+  const [end, setEnd] = useState(() => monthRange(today).end);
   const [userId, setUserId] = useState("");
   const [query, setQuery] = useState("");
   const [bookings, setBookings] = useState<StaffBooking[]>([]);
@@ -73,6 +75,7 @@ export default function ScheduleReportScreen() {
   const site = sites.find((s) => s.id === siteId) ?? sites[0];
   const token = state.accessToken;
   const usesRange = kind === "role" || kind === "individual" || kind === "leave";
+  const unit = kind === "daily" ? "day" : kind === "weekly" || kind === "roster" ? "week" : "month";
   const range = reportRange(kind, date, start, end);
   const tooLong = (Date.parse(range.end) - Date.parse(range.start)) / 864e5 > MAX_DAYS;
   const badRange = range.start > range.end;
@@ -221,16 +224,24 @@ export default function ScheduleReportScreen() {
 
       <Card style={styles.card}>
         {usesRange ? (
-          <>
-            <Stepper label="From" value={start} onChange={(v) => setStart(v)} />
-            <Stepper label="To" value={end} onChange={(v) => setEnd(v)} />
-          </>
+          <PeriodPicker
+            unit="range"
+            value={{ start, end }}
+            onChange={(p) => {
+              setStart(p.start);
+              setEnd(p.end);
+            }}
+              today={today}
+              future
+              maxDays={MAX_DAYS}
+          />
         ) : (
-          <Stepper
-            label={kind === "daily" ? "Day" : kind === "weekly" || kind === "roster" ? "Week containing" : "Month containing"}
-            value={date}
-            onChange={setDate}
-            stepDays={kind === "daily" ? 1 : kind === "weekly" || kind === "roster" ? 7 : 28}
+          <PeriodPicker
+            unit={unit}
+            value={periodFor(unit, date)}
+            onChange={(p) => setDate(p.start)}
+            today={today}
+            future
           />
         )}
         {report && !usesRange && <Text style={styles.muted}>{report.period}</Text>}
@@ -311,33 +322,6 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
     >
       <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
     </Pressable>
-  );
-}
-
-function Stepper({
-  label,
-  value,
-  onChange,
-  stepDays = 1,
-}: {
-  label: string;
-  value: string;
-  onChange: (next: string) => void;
-  stepDays?: number;
-}) {
-  return (
-    <View>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.dateRow}>
-        <Pressable accessibilityLabel={`${label}: earlier`} onPress={() => onChange(addDays(value, -stepDays))} style={styles.step}>
-          <Ionicons name="chevron-back" size={18} color={colors.foreground} />
-        </Pressable>
-        <Text style={styles.dateText}>{longDate(value)}</Text>
-        <Pressable accessibilityLabel={`${label}: later`} onPress={() => onChange(addDays(value, stepDays))} style={styles.step}>
-          <Ionicons name="chevron-forward" size={18} color={colors.foreground} />
-        </Pressable>
-      </View>
-    </View>
   );
 }
 

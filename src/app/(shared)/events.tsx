@@ -9,7 +9,7 @@ import { SearchableList } from "@/components/SearchableList";
 import { StatusBadge } from "@/components/StatusBadge";
 import { appAlert } from "@/components/Dialog";
 import { listEvents, type EventScope, type SomaEvent } from "@/api/client";
-import { badgeLabel, formatInZone } from "@/domain/events";
+import { badgeLabel, countdown, dateBlock, timelineTrack, workspaceStatus } from "@/domain/events";
 import { useCanManageEvents, useEventsOn } from "@/features/events";
 import { useHomePath } from "@/features/roles";
 import { useSmartClean } from "@/features/store";
@@ -88,25 +88,46 @@ export default function EventsScreen() {
         </Card>
       )}
       {events && events.length > 0 && (
-        <SearchableList items={events} fields={(e) => [e.name, e.venue, ...e.sites.map((s) => s.name)]} label="Search events">
+        <SearchableList items={events} fields={(e) => [e.name, e.venue]} label="Search events">
           {(shown) => (
             <View style={{ gap: spacing.sm }}>
               {shown.map((e) => (
                 <Pressable key={e.id} accessibilityRole="button" accessibilityLabel={e.name} onPress={() => router.push(`/event/${e.id}` as never)}>
                   <Card style={styles.card}>
-                    <View style={styles.cardTop}>
-                      <Text style={styles.cardTitle} numberOfLines={2}>
-                        {e.name}
+                    {(() => {
+                      const d = dateBlock(e.liveStart, e.timezone);
+                      const live = e.status === "live";
+                      return (
+                        <View style={[styles.date, live ? styles.dateLive : null]}>
+                          <Text style={[styles.dateMonth, live ? styles.dateTextLive : null]}>{d.month.toUpperCase()}</Text>
+                          <Text style={[styles.dateDay, live ? styles.dateTextLive : null]}>{d.day}</Text>
+                          <Text style={[styles.dateWeek, live ? styles.dateTextLive : null]}>{d.weekday}</Text>
+                        </View>
+                      );
+                    })()}
+                    <View style={styles.cardBody}>
+                      <View style={styles.cardTop}>
+                        <Text style={styles.cardTitle} numberOfLines={2}>
+                          {e.name}
+                        </Text>
+                        <StatusBadge tone={e.status === "live" ? "success" : e.status === "scheduled" ? "info" : "muted"} label={badgeLabel(e)} />
+                      </View>
+                      {!!e.venue && (
+                        <Text style={styles.muted} numberOfLines={1}>
+                          {e.venue}
+                        </Text>
+                      )}
+                      <Text style={styles.when}>{countdown(e)}</Text>
+                      {e.status !== "draft" && (
+                        <View style={styles.bar}>
+                          <View style={[styles.barFill, { width: `${Math.round(timelineTrack(e).progress * 100)}%` }]} />
+                        </View>
+                      )}
+                      <Text style={styles.muted}>
+                        {workspaceStatus(e)}
+                        {e.modules.length > 0 ? ` · ${e.modules.length} module${e.modules.length === 1 ? "" : "s"}` : ""}
                       </Text>
-                      <StatusBadge tone={e.status === "live" ? "success" : e.status === "scheduled" ? "info" : "muted"} label={badgeLabel(e)} />
                     </View>
-                    {!!e.venue && <Text style={styles.muted}>{e.venue}</Text>}
-                    <Text style={styles.when}>
-                      {formatInZone(e.liveStart, e.timezone)} to {formatInZone(e.liveEnd, e.timezone)}
-                    </Text>
-                    <Text style={styles.muted}>
-                      {e.sites.length} site{e.sites.length === 1 ? "" : "s"}
-                    </Text>
                   </Card>
                 </Pressable>
               ))}
@@ -130,7 +151,16 @@ const styles = themedStyles(() =>
     chipTextOn: { color: colors.primaryForeground },
     empty: { alignItems: "center", gap: spacing.sm, paddingVertical: spacing.xl, marginTop: spacing.md },
     emptyTitle: { fontSize: typography.body, fontWeight: "700", color: colors.foreground },
-    card: { gap: 4 },
+    card: { flexDirection: "row", gap: spacing.md, alignItems: "stretch" },
+    cardBody: { flex: 1, gap: 4 },
+    date: { width: 56, borderRadius: radius.md, alignItems: "center", justifyContent: "center", paddingVertical: spacing.sm, backgroundColor: colors.muted },
+    dateLive: { backgroundColor: colors.successSoft },
+    dateMonth: { fontSize: 10, fontWeight: "700", letterSpacing: 0.5, color: colors.mutedForeground },
+    dateDay: { fontSize: 24, fontWeight: "800", color: colors.foreground, lineHeight: 28 },
+    dateWeek: { fontSize: 11, color: colors.mutedForeground },
+    dateTextLive: { color: colors.primary },
+    bar: { height: 4, borderRadius: 2, backgroundColor: colors.muted, overflow: "hidden", marginTop: 4 },
+    barFill: { height: 4, borderRadius: 2, backgroundColor: colors.primary },
     cardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start", gap: spacing.sm },
     cardTitle: { flex: 1, fontSize: typography.body, fontWeight: "700", color: colors.foreground },
     when: { fontSize: typography.small, color: colors.foreground, marginTop: 2 },

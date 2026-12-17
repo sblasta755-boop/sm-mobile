@@ -23,6 +23,8 @@ export interface StaffRoleFeatures {
   actionsTab: boolean;
   ratings: boolean;
   reports: boolean;
+  /** On the car wash template only; a missing key means off. */
+  carWash?: boolean;
 }
 
 /** A field-staff role definition, from bootstrap.staffRoles. */
@@ -580,7 +582,7 @@ export interface Location {
   // "table" is a restaurant-style seating location a waiter claims via
   // TableSession, added additively alongside the original cleaner-room
   // types rather than replacing any of them - see TableSession.
-  type: "reception" | "bathroom" | "boardroom" | "kitchen" | "office" | "stockroom" | "table" | "bar" | "play_area" | "patio" | "cold_room" | "counter" | "scullery";
+  type: "reception" | "bathroom" | "boardroom" | "kitchen" | "office" | "stockroom" | "table" | "bar" | "play_area" | "patio" | "cold_room" | "counter" | "scullery" | "wash_bay" | "wash_lane";
   qr: string;
   // Which floor this room belongs to (matches a SiteFloorProfile.name on
   // the site's layout) - undefined for a location whose site has no

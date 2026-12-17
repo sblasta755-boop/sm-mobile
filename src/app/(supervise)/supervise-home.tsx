@@ -28,7 +28,7 @@ import { TaskRow } from "@/components/TaskRow";
 import { useSmartClean } from "@/features/store";
 import { isMyTask } from "@/domain/taskWorkflows";
 import { useCanOpenStock } from "@/features/stock";
-import { useHasCapability, useHasModule } from "@/features/modules";
+import { useHasCapability, useHasModule, useModules } from "@/features/modules";
 import { toneForTask, humanStatus } from "@/domain/status";
 import { taskDestination } from "@/domain/inspections";
 import { hexAlpha } from "@/domain/calendarGrid";
@@ -55,12 +55,15 @@ export default function SuperviseHome() {
   const canOpenStock = useCanOpenStock();
   const wayfindingOn = useHasModule("wayfinding");
   const labelsOn = useHasModule("labels");
+  const carWashOn = useModules().has("car_wash");
   const hasAttendance = useHasModule("attendance");
   const canScanClock = useHasCapability("qr_attendance");
   const hasQr = useHasCapability("qr_codes");
   const hasInspections = useHasModule("inspections");
   const hasCorrectiveActions = useHasModule("corrective_actions");
   const hasHourlyCompliance = useHasModule("hourly_compliance");
+  // Opt-in module: only once bootstrap says it is on. Supervisors verify orders like the staff when needed.
+  const verificationOn = useModules().has("verification");
 
   const site = state.sites.find((s) => currentUser?.siteIds.includes(s.id));
   const clocked = currentUser ? state.attendance[currentUser.id]?.clockedInAt : undefined;
@@ -209,6 +212,9 @@ export default function SuperviseHome() {
               ]
             : []),
           { key: "report", label: "Reports", icon: <Ionicons name="document-text-outline" size={20} color={colors.primary} />, onPress: () => router.push("/my-reports" as never) },
+          ...(verificationOn
+            ? [{ key: "verification", label: "Verify an order", hint: "Photos and scans", icon: <Ionicons name="scan-outline" size={20} color={colors.primary} />, onPress: () => router.push("/verification" as never) }]
+            : []),
           { key: "overtime", label: "Overtime", icon: <Ionicons name="time-outline" size={20} color={colors.primary} />, onPress: () => router.push("/overtime" as never) },
           ...(scheduleOn
             ? [{ key: "schedule", label: "My schedule", icon: <Ionicons name="calendar-outline" size={20} color={colors.primary} />, onPress: () => router.push("/schedule" as never) }]
@@ -233,6 +239,9 @@ export default function SuperviseHome() {
             : []),
           ...(labelsOn
             ? [{ key: "labels", label: "Print labels", icon: <Ionicons name="pricetag-outline" size={20} color={colors.primary} />, onPress: () => router.push("/labels" as never) }]
+            : []),
+          ...(carWashOn
+            ? [{ key: "car-wash", label: "Car wash", icon: <Ionicons name="car-outline" size={20} color={colors.primary} />, onPress: () => router.push("/car-wash" as never) }]
             : []),
           ...(canOpenStock
             ? [{ key: "stock", label: "Stock", icon: <Ionicons name="cube-outline" size={20} color={colors.primary} />, onPress: () => router.push("/stock" as never) }]

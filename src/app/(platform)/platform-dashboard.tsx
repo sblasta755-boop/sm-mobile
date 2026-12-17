@@ -152,6 +152,19 @@ export default function PlatformDashboard() {
         </View>
         <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
       </Pressable>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Social media links"
+        onPress={() => router.push("/platform-socials" as never)}
+        style={[styles.card, { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginBottom: spacing.md }]}
+      >
+        <Ionicons name="share-social-outline" size={20} color={colors.primary} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.orgName}>Social media</Text>
+          <Text style={styles.sub}>Links shown on the landing page</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
+      </Pressable>
       {error ? (
         <View style={[styles.card, { borderColor: colors.destructive }]}>
           <Text style={{ color: colors.destructive }}>{error}</Text>

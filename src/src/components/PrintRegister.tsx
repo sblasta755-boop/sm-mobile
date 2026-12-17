@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View, ScrollView, TextInput } from "react-native";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import * as FileSystem from "expo-file-system/legacy";
@@ -16,16 +16,20 @@ import {
   loadRegisterData,
   periodLabel,
   rangeProblem,
+  registerPeople,
+  showOptions,
   registerCsv,
   registerFileName,
   registerHtml,
   registerRange,
   registerTables,
+  shadeRoleRows,
   sheetRows,
   shiftDay,
   shiftMonth,
   type RegisterInput,
   type RegisterMode,
+  type RegisterShow,
 } from "@/domain/attendanceRegister";
 import { dayKey, monthTitle, parseDayKey } from "@/domain/calendarGrid";
 import { isFieldRole, roleLabel } from "@/features/roles";
@@ -61,10 +65,11 @@ async function shareRegister(output: Exclude<Output, "print">, input: RegisterIn
     const book = XLSX.utils.book_new();
     for (const table of doc.tables) {
       const sheet = XLSX.utils.aoa_to_sheet(sheetRows(doc, table));
-      sheet["!cols"] = table.head.map((h, i) => ({ wch: i === 0 && h !== "#" ? 24 : table.grid ? 5 : 16 }));
+      sheet["!cols"] = table.head.map((h, i) => ({ wch: i === 0 && h !== "#" ? 24 : table.grid ? 7 : 16 }));
       XLSX.utils.book_append_sheet(book, sheet, table.name);
     }
-    const base64 = XLSX.write(book, { bookType: "xlsx", type: "base64" });
+    const file = XLSX.write(book, { bookType: "xlsx", type: "array" });
+    const base64 = shadeRoleRows(XLSX.CFB, file, doc, "base64") as string;
     await FileSystem.writeAsStringAsync(uri, base64, { encoding: FileSystem.EncodingType.Base64 });
     mimeType = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
     UTI = "org.openxmlformats.spreadsheetml.sheet";
@@ -92,6 +97,9 @@ export function PrintRegister() {
   const [shown, setShown] = useState(today);
   const [siteName, setSiteName] = useState(ALL);
   const [busy, setBusy] = useState<Output | null>(null);
+  const [pickedRoles, setPickedRoles] = useState<string[]>([]);
+  const [roleQuery, setRoleQuery] = useState("");
+  const [show, setShow] = useState<RegisterShow>("all");
 
   if (!open) {
     return (
@@ -112,6 +120,10 @@ export function PrintRegister() {
     .filter((u) => isFieldRole(u.role) || u.role === "supervisor")
     .filter((u) => u.siteIds.some((id) => (site ? id === site.id : sites.some((s) => s.id === id))));
   const range = registerRange(mode, date, from, to);
+  const roleNames = [...new Set(staff.map((u) => roleLabel(state.staffRoles, u.role)))].sort();
+  // A role picked at another site may not exist at this one.
+  const roles = pickedRoles.filter((r) => roleNames.includes(r));
+  const chosen = roles.length ? staff.filter((u) => roles.includes(roleLabel(state.staffRoles, u.role))) : staff;
   const problem = rangeProblem(range, today);
 
   const step = (by: number) =>
@@ -146,7 +158,13 @@ export function PrintRegister() {
         organisation: state.tenant?.name ?? "",
         siteLabel: site?.name ?? ALL,
         preparedBy: currentUser?.name ?? "",
+        roles,
+        show,
       };
+      if (!registerPeople(input).length) {
+        appAlert("Nobody to list", "Nobody matches those filters for this period.");
+        return;
+      }
       if (output === "print") {
         await Print.printAsync({ html: registerHtml(input), ...PAGE, orientation: Print.Orientation.landscape });
       } else await shareRegister(output, input);
@@ -205,12 +223,48 @@ export function PrintRegister() {
         <SelectField label="Site" value={site?.name ?? ALL} options={[ALL, ...sites.map((s) => s.name)]} onChange={setSiteName} searchable />
       )}
 
+      {roleNames.length > 1 && (
+        <>
+          <Text style={styles.muted}>Role</Text>
+          {roleNames.length > 8 && (
+            <TextInput
+              accessibilityLabel="Search roles"
+              placeholder="Search roles"
+              placeholderTextColor={colors.mutedForeground}
+              value={roleQuery}
+              onChangeText={setRoleQuery}
+              style={styles.search}
+            />
+          )}
+          <ScrollView style={styles.roles} contentContainerStyle={styles.chips} nestedScrollEnabled>
+            <Chip label="All roles" on={!roles.length} onPress={() => setPickedRoles([])} />
+            {roleNames
+              .filter((r) => r.toLowerCase().includes(roleQuery.trim().toLowerCase()))
+              .map((r) => (
+                <Chip
+                  key={r}
+                  label={r}
+                  on={roles.includes(r)}
+                  onPress={() => setPickedRoles(roles.includes(r) ? roles.filter((x) => x !== r) : [...roles, r])}
+                />
+              ))}
+          </ScrollView>
+        </>
+      )}
+
+      <Text style={styles.muted}>Who to list</Text>
+      <View style={styles.chips}>
+        {showOptions(range).map((o) => (
+          <Chip key={o.value} label={o.label} on={show === o.value} onPress={() => setShow(o.value)} />
+        ))}
+      </View>
+
       <Text style={problem ? styles.warn : styles.muted}>
-        {problem ?? `${periodLabel(range)} · ${staff.length} ${staff.length === 1 ? "person" : "people"}`}
+        {problem ?? `${periodLabel(range)} · ${chosen.length} ${chosen.length === 1 ? "person" : "people"}`}
       </Text>
       <Button
         icon={<Ionicons name="print-outline" size={18} color={colors.primaryForeground} />}
-        disabled={!!busy || !!problem || !staff.length}
+        disabled={!!busy || !!problem || !chosen.length}
         loading={busy === "print"}
         onPress={() => void produce("print")}
       >
@@ -221,7 +275,7 @@ export function PrintRegister() {
           key={file.value}
           variant="outline"
           icon={<Ionicons name={file.icon} size={18} color={colors.primary} />}
-          disabled={!!busy || !!problem || !staff.length}
+          disabled={!!busy || !!problem || !chosen.length}
           loading={busy === file.value}
           onPress={() => void produce(file.value)}
         >
@@ -267,6 +321,8 @@ const styles = themedStyles(() =>
     nav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.sm },
     navText: { flex: 1, textAlign: "center", fontSize: typography.body, fontWeight: "700", color: colors.foreground },
     step: { width: 40, height: 40, borderRadius: radius.md, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" },
+    roles: { maxHeight: 130 },
+    search: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: 12, paddingVertical: 8, color: colors.foreground },
     muted: { fontSize: typography.small, color: colors.mutedForeground },
     warn: { fontSize: typography.small, color: colors.destructive },
   }),

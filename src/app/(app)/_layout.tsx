@@ -31,6 +31,11 @@ export default function AppTabsLayout() {
   // gate on every table-session request regardless (require_table_service
   // in app/api/deps.py).
   const staffRole = resolveStaffRole(state.staffRoles, currentUser?.role);
+  // A car wash role gets a Car wash tab in place of Actions, the way a waiter gets Tables.
+  const isCarWasher =
+    !!staffRole?.features.carWash &&
+    !staffRole.features.tables &&
+    !!state.subscription?.modules?.includes("car_wash");
   const isWaiter = !!staffRole?.features.tables && !!state.tenant?.tableServiceEnabled;
 
   if (state.sessionRestored && !currentUser) {
@@ -91,6 +96,14 @@ export default function AppTabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="wash"
+        options={{
+          title: "Car wash",
+          tabBarIcon: ({ color, size }) => <Ionicons name="car" color={color} size={size} />,
+          ...(isCarWasher ? {} : { href: null }),
+        }}
+      />
+      <Tabs.Screen
         name="tables/index"
         options={{
           title: "Tables",
@@ -122,7 +135,7 @@ export default function AppTabsLayout() {
           // taps into one from Home - only the tab itself disappears.
           // Spread rather than `href: undefined`, which is not reliably
           // equivalent to omitting the prop.
-          ...(hasCorrectiveActions && staffRole?.features.actionsTab !== false ? {} : { href: null }),
+          ...(hasCorrectiveActions && staffRole?.features.actionsTab !== false && !isCarWasher ? {} : { href: null }),
         }}
       />
       <Tabs.Screen

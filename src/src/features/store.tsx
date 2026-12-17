@@ -12,11 +12,16 @@ import {
   applyInspectionDecisions,
   applyMutations,
 } from "@/domain/outbox";
-import { loadOutbox, useOutbox } from "@/features/outbox";
+import { getOutbox, loadOutbox, useOutbox } from "@/features/outbox";
+import { getQueue } from "@/features/evidenceQueue";
 import { loadTaskFilters, resetTaskFilters } from "@/features/taskFilters";
-import { createContext, useContext, useEffect, useMemo, useReducer, useRef, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { AppState } from "react-native";
 import {
+  enterEventWorkspace as enterEventWorkspaceRequest,
+  ensureFreshAccessToken,
   loadBackendBootstrap,
+  refreshImpersonation,
   loginToBackend,
   logoutFromBackend,
   markWelcomeSeen as markWelcomeSeenOnBackend,
@@ -369,6 +374,26 @@ function reducer(state: State, action: Action): State {
   }
 }
 
+/** The event workspace the app is signed in to, when a manager has opened one (see enterEventWorkspace). */
+export interface EventWorkspaceInfo {
+  eventId: string;
+  name: string;
+  readOnly: boolean;
+}
+
+/** Renewed well before the workspace token's 15 minutes run out. */
+const WORKSPACE_RENEW_MS = 10 * 60 * 1000;
+
+/** Whether this person has changes or photos waiting to be sent. They are sent under whichever organisation is signed
+ * in, so the app may not switch organisation while any are waiting. */
+function hasUnsent(userId: string | null | undefined): boolean {
+  if (!userId) return false;
+  return (
+    getOutbox().some((m) => m.userId === userId && m.status !== "rejected") ||
+    getQueue().some((p) => p.userId === userId && p.status !== "rejected")
+  );
+}
+
 const StoreContext = createContext<{
   state: State;
   currentUser: DemoUser | undefined;
@@ -390,6 +415,12 @@ const StoreContext = createContext<{
    * backend and locally, so it never shows again on any device. Called
    * by the welcome screen itself once the user dismisses it. */
   markWelcomeSeen: () => Promise<void>;
+  /** Opens an event's own workspace (its own organisation) as the signed-in manager. The organiser's session is kept
+   * on the phone, so leaving (or restarting the app) goes back to it. */
+  enterEventWorkspace: (eventId: string) => Promise<void>;
+  /** Goes back to the organiser's own session. */
+  leaveEventWorkspace: () => Promise<void>;
+  eventWorkspace: EventWorkspaceInfo | null;
 } | null>(null);
 
 export function SmartCleanProvider({ children }: { children: ReactNode }) {
@@ -416,6 +447,11 @@ export function SmartCleanProvider({ children }: { children: ReactNode }) {
   // nothing to correct it until some unrelated action happened to call
   // refreshBackendData().
   const didRestoreFetch = useRef(false);
+
+  // The organiser's own session while a workspace is open. Kept in memory only: SecureStore still holds the
+  // organiser's session, so a restart lands back in the organisation rather than in a token that has run out.
+  const organiserSession = useRef<BackendSession | null>(null);
+  const [eventWorkspace, setEventWorkspace] = useState<EventWorkspaceInfo | null>(null);
 
   useEffect(() => {
     setSessionHandlers({
@@ -536,7 +572,10 @@ export function SmartCleanProvider({ children }: { children: ReactNode }) {
   };
 
   const signOut = async () => {
-    const { accessToken, refreshToken } = state;
+    // Inside an event workspace, the session to end on the server is the organiser's own.
+    const { accessToken, refreshToken } = organiserSession.current ?? state;
+    organiserSession.current = null;
+    setEventWorkspace(null);
     // A different person on this phone should not inherit the last one's filters.
     resetTaskFilters();
     // ...nor inherit where they were.
@@ -554,6 +593,70 @@ export function SmartCleanProvider({ children }: { children: ReactNode }) {
       }
     }
   };
+
+  const enterEventWorkspace = async (eventId: string) => {
+    const { accessToken, refreshToken, authExpiresAt, currentUserId } = stateRef.current;
+    if (organiserSession.current) throw new Error("Go back to your organisation before opening another workspace.");
+    if (!accessToken || !refreshToken || !authExpiresAt) throw new Error("Sign in again to open the workspace.");
+    if (hasUnsent(currentUserId)) throw new Error("Some of your changes have not been sent yet. Try again once they have synced.");
+    const fresh = await ensureFreshAccessToken(accessToken);
+    const grant = await enterEventWorkspaceRequest(fresh, eventId);
+    const bootstrap = await loadBackendBootstrap(grant.accessToken);
+    organiserSession.current = { accessToken: fresh, refreshToken: stateRef.current.refreshToken ?? refreshToken, expiresAt: stateRef.current.authExpiresAt ?? authExpiresAt };
+    didRestoreFetch.current = true;
+    dispatch({
+      type: "SET_AUTH",
+      accessToken: grant.accessToken,
+      // No refresh token: the workspace token is renewed by the effect below while it is open.
+      refreshToken: "",
+      expiresAt: new Date(Date.now() + grant.expiresIn * 1000).toISOString(),
+      bootstrap,
+    });
+    setEventWorkspace({ eventId: grant.eventId, name: grant.tenantName, readOnly: grant.readOnly });
+  };
+
+  const leaveEventWorkspace = async () => {
+    const organiser = organiserSession.current;
+    if (!organiser) return;
+    if (hasUnsent(stateRef.current.currentUserId)) {
+      throw new Error("Some changes made in this workspace have not been sent yet. Try again once they have synced.");
+    }
+    // The tokens first, so a stale organiser access token is renewed with its refresh token on the way.
+    stateRef.current = { ...stateRef.current, accessToken: organiser.accessToken, refreshToken: organiser.refreshToken, authExpiresAt: organiser.expiresAt };
+    dispatch({ type: "SET_SESSION", accessToken: organiser.accessToken, refreshToken: organiser.refreshToken, expiresAt: organiser.expiresAt });
+    organiserSession.current = null;
+    setEventWorkspace(null);
+    const token = await ensureFreshAccessToken(organiser.accessToken);
+    dispatch({ type: "HYDRATE", bootstrap: await loadBackendBootstrap(token) });
+  };
+
+  // Keeps the workspace token alive while it is open, and checks it again when the app comes back to the front.
+  // A token that can no longer be renewed (the manager lost their role, the event was removed) goes back to the
+  // organiser, unless changes are still waiting to be sent there.
+  useEffect(() => {
+    if (!eventWorkspace) return undefined;
+    let stopped = false;
+    const renew = async () => {
+      const current = stateRef.current.accessToken;
+      if (!current || stopped) return;
+      try {
+        const fresh = await refreshImpersonation(current);
+        if (stopped) return;
+        dispatch({ type: "SET_SESSION", accessToken: fresh.accessToken, refreshToken: "", expiresAt: new Date(Date.now() + fresh.expiresIn * 1000).toISOString() });
+      } catch {
+        if (!stopped && !hasUnsent(stateRef.current.currentUserId)) void leaveEventWorkspace().catch(() => undefined);
+      }
+    };
+    const timer = setInterval(() => void renew(), WORKSPACE_RENEW_MS);
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") void renew();
+    });
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+      sub.remove();
+    };
+  }, [eventWorkspace]);
 
   const markWelcomeSeen = async () => {
     // Local state flips immediately so the screen cannot be shown twice
@@ -679,8 +782,11 @@ export function SmartCleanProvider({ children }: { children: ReactNode }) {
       unlock,
       refreshBackendData,
       markWelcomeSeen,
+      enterEventWorkspace,
+      leaveEventWorkspace,
+      eventWorkspace,
     }),
-    [currentUser, shownState],
+    [currentUser, shownState, eventWorkspace],
   );
 
   return <StoreContext.Provider value={value}>{children}</StoreContext.Provider>;

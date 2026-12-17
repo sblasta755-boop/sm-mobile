@@ -94,6 +94,7 @@ export default function HomeScreen() {
   // Opt-in module: only once bootstrap says it is on (useHasModule would fail open).
   const verificationOn = useModules().has("verification");
   const labelsOn = useModules().has("labels");
+  const carWashOn = useModules().has("car_wash") && !!staffRole?.features.carWash;
   const maintenancePayments = useMaintenancePayments();
   const nextBooking = useUpcomingBooking();
   const progress = useMyProgress();
@@ -412,6 +413,7 @@ export default function HomeScreen() {
           maintenance: maintenanceOn,
           verification: verificationOn,
           labels: labelsOn,
+          carWash: carWashOn,
           events: eventsOn,
           maintenancePayments,
           progress: !!progress,

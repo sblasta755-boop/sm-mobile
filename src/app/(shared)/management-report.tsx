@@ -8,6 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "@/components/Screen";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
+import { PeriodPicker } from "@/components/PeriodPicker";
 import { useSmartClean } from "@/features/store";
 import { useHomePath } from "@/features/roles";
 import { useReportAccessState } from "@/features/reportAccess";
@@ -32,11 +33,6 @@ import { photoDataUri } from "@/services/reportPhotos";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const shiftDay = (key: string, by: number) => {
-  const [y, m, d] = key.split("-").map(Number);
-  return dayKey(new Date(y, m - 1, d + by));
-};
-
 /**
  * The client-ready management report, made on the phone: pick a site and a
  * day, narrow it to a kind of work (Opening, Closing) and/or areas, then
@@ -217,21 +213,13 @@ export default function ManagementReportScreen() {
       )}
 
       <Card style={styles.card}>
-        <Text style={styles.label}>Service date</Text>
-        <View style={styles.dateRow}>
-          <Pressable accessibilityLabel="Previous day" onPress={() => setDate((d) => shiftDay(d, -1))} style={styles.step}>
-            <Ionicons name="chevron-back" size={18} color={colors.foreground} />
-          </Pressable>
-          <Text style={styles.dateText}>{longDate(date)}</Text>
-          <Pressable accessibilityLabel="Next day" onPress={() => setDate((d) => shiftDay(d, 1))} style={styles.step}>
-            <Ionicons name="chevron-forward" size={18} color={colors.foreground} />
-          </Pressable>
-        </View>
-        {date !== dayKey(new Date()) && (
-          <Pressable onPress={() => setDate(dayKey(new Date()))}>
-            <Text style={styles.link}>Back to today</Text>
-          </Pressable>
-        )}
+        <PeriodPicker
+          unit="day"
+          label="Service date"
+          value={{ start: date, end: date }}
+          onChange={(p) => setDate(p.start)}
+          maxDate={dayKey(new Date())}
+        />
       </Card>
 
       {(options.tags.length > 0 || options.areas.length > 1) && (

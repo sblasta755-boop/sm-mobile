@@ -86,6 +86,8 @@ export default function ManageTabsLayout() {
           tabBarIcon: ({ color, size }) => <Ionicons name="people" color={color} size={size} />,
         }}
       />
+      {/* Reached from Profile > Work, not a tab of its own. */}
+      <Tabs.Screen name="manage-clients" options={{ href: null, title: "Clients" }} />
       <Tabs.Screen
         name="manage-add-staff"
         options={{

@@ -585,7 +585,7 @@ export default function GamesScreen() {
                       </Text>
                       {p.status === "blocked" && <Text style={styles.muted}>Blocked</Text>}
                     </View>
-                    <Text style={styles.muted}>{p.email}</Text>
+                    <Text style={styles.muted}>{p.isGuest ? "Guest" : p.email}</Text>
                   </Card>
                 </Pressable>
               ))}

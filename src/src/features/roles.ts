@@ -82,7 +82,16 @@ export function useScanPath(): string {
 const STANDARD_FEATURES = { tables: false, actionsTab: true, ratings: true, reports: true };
 const TABLE_SERVICE_FEATURES = { tables: true, actionsTab: false, ratings: true, reports: false };
 
+const CAR_WASH_FEATURES = { tables: false, actionsTab: true, ratings: true, reports: false, carWash: true };
+
 const BUILTIN_STAFF_ROLES: Record<string, StaffRole> = {
+  car_washer: {
+    key: "car_washer",
+    label: "Car washer",
+    pluralLabel: "Car washers",
+    template: "car_wash",
+    features: CAR_WASH_FEATURES,
+  },
   cleaner: { key: "cleaner", label: "Cleaner", pluralLabel: "Cleaners", template: "standard", features: STANDARD_FEATURES },
   waiter: {
     key: "waiter",

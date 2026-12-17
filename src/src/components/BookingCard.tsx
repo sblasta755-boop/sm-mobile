@@ -41,6 +41,12 @@ export function BookingCard({
           <View style={styles.headText}>
             <Text style={styles.site} numberOfLines={2}>{b.site.name}</Text>
             {showPerson && <Text style={[styles.person, pending === "removed" && { textDecorationLine: "line-through" }]}>{b.userName}</Text>}
+            {showPerson && b.offSite && (
+              <View style={[styles.badge, styles.offSite]} accessibilityLabel="Not on this site's staff">
+                <Ionicons name="warning-outline" size={12} color={colors.warningForeground} />
+                <Text style={[styles.badgeText, { color: colors.warningForeground }]}>Not on this site's staff</Text>
+              </View>
+            )}
             {!!pending && (
               <View style={styles.badge}>
                 <Text style={styles.badgeText}>{pending === "removed" ? "Marked to remove" : "Change marked"}</Text>
@@ -123,6 +129,7 @@ export function BookingCard({
 
 const styles = themedStyles(() =>
   StyleSheet.create({
+    offSite: { flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.warningSoft },
     card: { flexDirection: "row", backgroundColor: colors.card, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border, overflow: "hidden" },
     accent: { width: 5, backgroundColor: colors.primary },
     body: { flex: 1, padding: spacing.lg, gap: spacing.md },

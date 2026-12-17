@@ -8,6 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "@/components/Screen";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
+import { PeriodPicker } from "@/components/PeriodPicker";
 import { appAlert } from "@/components/Dialog";
 import {
   getAttendanceTimesheet,
@@ -66,6 +67,8 @@ export default function AttendanceReportScreen() {
   const [error, setError] = useState("");
 
   const site = sites.find((s) => s.id === siteId) ?? sites[0];
+  // Effects key on the id: a refresh rebuilds every site object, which would refetch the report.
+  const activeSiteId = site?.id;
   const token = state.accessToken;
   const def = ATTENDANCE_REPORTS.find((r) => r.kind === kind)!;
   const range = attendanceRange(kind, date, start, end);
@@ -75,16 +78,16 @@ export default function AttendanceReportScreen() {
   const needsRoster = kind === "register" || kind === "summary";
 
   useEffect(() => {
-    if (!token || !site || tooLong || badRange) return;
+    if (!token || !activeSiteId || tooLong || badRange) return;
     let cancelled = false;
     setLoading(true);
     setError("");
     Promise.all([
-      getAttendanceTimesheet(token, range.start, range.end, site.id),
+      getAttendanceTimesheet(token, range.start, range.end, activeSiteId),
       // Scheduling or leave may be switched off for this organisation: then there is nothing to compare against.
-      needsRoster ? listSiteBookings(token, range.start, range.end, site.id).catch(() => [] as StaffBooking[]) : Promise.resolve([] as StaffBooking[]),
+      needsRoster ? listSiteBookings(token, range.start, range.end, activeSiteId).catch(() => [] as StaffBooking[]) : Promise.resolve([] as StaffBooking[]),
       needsRoster
-        ? listLeaveRequests(token, { siteId: site.id, start: range.start, end: range.end }).catch(() => [] as LeaveRequest[])
+        ? listLeaveRequests(token, { siteId: activeSiteId, start: range.start, end: range.end }).catch(() => [] as LeaveRequest[])
         : Promise.resolve([] as LeaveRequest[]),
     ])
       .then(([sheet, b, l]) => {
@@ -98,7 +101,7 @@ export default function AttendanceReportScreen() {
     return () => {
       cancelled = true;
     };
-  }, [token, site, range.start, range.end, tooLong, badRange, needsRoster]);
+  }, [token, activeSiteId, range.start, range.end, tooLong, badRange, needsRoster]);
 
   const report = useMemo(
     () =>
@@ -208,12 +211,25 @@ export default function AttendanceReportScreen() {
 
       <Card style={styles.card}>
         {def.daily ? (
-          <Stepper label="Day" value={date} onChange={(v) => v <= today && setDate(v)} />
+          <PeriodPicker
+            unit="day"
+            value={{ start: date, end: date }}
+            onChange={(p) => setDate(p.start)}
+            today={today}
+            maxDate={today}
+          />
         ) : (
-          <>
-            <Stepper label="From" value={start} onChange={setStart} />
-            <Stepper label="To" value={end} onChange={setEnd} />
-          </>
+          <PeriodPicker
+            unit="range"
+            value={{ start, end }}
+            onChange={(p) => {
+              setStart(p.start);
+              setEnd(p.end);
+            }}
+              today={today}
+              maxDate={today}
+              maxDays={ATTENDANCE_MAX_DAYS}
+          />
         )}
         {badRange && <Text style={styles.warn}>The end date is before the start date.</Text>}
         {tooLong && <Text style={styles.warn}>Choose a period of {ATTENDANCE_MAX_DAYS} days or less.</Text>}
@@ -267,23 +283,6 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[styles.chip, on && styles.chipOn]}>
       <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
     </Pressable>
-  );
-}
-
-function Stepper({ label, value, onChange }: { label: string; value: string; onChange: (next: string) => void }) {
-  return (
-    <View>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.dateRow}>
-        <Pressable accessibilityLabel={`${label}: earlier`} onPress={() => onChange(addDays(value, -1))} style={styles.step}>
-          <Ionicons name="chevron-back" size={18} color={colors.foreground} />
-        </Pressable>
-        <Text style={styles.dateText}>{longDate(value)}</Text>
-        <Pressable accessibilityLabel={`${label}: later`} onPress={() => onChange(addDays(value, 1))} style={styles.step}>
-          <Ionicons name="chevron-forward" size={18} color={colors.foreground} />
-        </Pressable>
-      </View>
-    </View>
   );
 }
 

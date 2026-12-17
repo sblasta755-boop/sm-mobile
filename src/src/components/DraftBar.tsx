@@ -33,6 +33,7 @@ export function DraftBar({ siteName, onSent }: { siteName: (siteId: string) => s
     const told = new Set<string>();
     const skipped: { userName: string; date: string; reason?: string }[] = [];
     const failed: string[] = [];
+    const offSite = new Map<string, string>();
     for (const siteId of sites) {
       try {
         const result = await sendBookingBatch(token, { siteId, entries: toBatchEntries(drafts[siteId]) });
@@ -41,6 +42,7 @@ export function DraftBar({ siteName, onSent }: { siteName: (siteId: string) => s
           told.add(b.userId);
         }
         skipped.push(...result.skipped);
+        for (const p of result.offSite ?? []) offSite.set(p.userId, p.userName);
         setDrafts((all) => {
           const kept = keepSkipped(all[siteId] ?? {}, result.skipped);
           const next = { ...all };
@@ -59,6 +61,12 @@ export function DraftBar({ siteName, onSent }: { siteName: (siteId: string) => s
     if (skipped.length > 0) {
       const shown = skipped.slice(0, 3).map((x) => `${x.userName} on ${dayHeading(x.date)}: ${x.reason ?? "not applied"}`).join("\n");
       lines.push(`Not applied:\n${shown}${skipped.length > 3 ? `\nand ${skipped.length - 3} more` : ""}\nThey are still marked so you can fix them.`);
+    }
+    if (offSite.size > 0) {
+      const names = [...offSite.values()];
+      lines.push(
+        `Not on this site's staff: ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` and ${names.length - 3} more` : ""}. They were booked anyway and are flagged on the schedule. Add them to the site on the Staff page if they should work there.`,
+      );
     }
     if (failed.length > 0) lines.push(`${failed.join("\n")}\nStill marked, so you can try again.`);
     appAlert(applied > 0 ? "Schedules sent" : "Nothing sent", lines.join("\n\n"));

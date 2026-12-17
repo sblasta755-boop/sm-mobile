@@ -62,6 +62,20 @@ import type {
   LabelTemplate,
   LabelTemplateInput,
 } from "@/domain/labels";
+import type {
+  CarWashBay,
+  CarWashBayInput,
+  CarWashConfig,
+  CarWashJob,
+  CarWashJobDetail,
+  CarWashJobInput,
+  CarWashMe,
+  CarWashPackage,
+  CarWashPackageInput,
+  CarWashRoles,
+  CarWashTemplate,
+  PayMethod,
+} from "@/domain/carWash";
 import { formatTime } from "@/services/formatDateTime";
 
 const extraUrl =
@@ -391,6 +405,7 @@ export async function request<T>(
   init: RequestInit = {},
   accessToken?: string,
   _isRetry = false,
+  _rateRetried = false,
 ): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${path}`, {
     ...init,
@@ -401,6 +416,14 @@ export async function request<T>(
       ...(init.headers ?? {}),
     },
   });
+  // Too many requests from this address: wait out what the server asked for (a few seconds at most) and
+  // read again once. Only reads are repeated; a write is never resent.
+  if (response.status === 429 && !_rateRetried && (init.method ?? "GET").toUpperCase() === "GET") {
+    const asked = Number(response.headers.get("Retry-After"));
+    const waitMs = Math.min(Math.max(Number.isFinite(asked) ? asked : 1, 1), 5) * 1000;
+    await new Promise((resolve) => setTimeout(resolve, waitMs));
+    return request<T>(path, init, accessToken, _isRetry, true);
+  }
   if (
     response.status === 401 &&
     accessToken &&
@@ -2613,6 +2636,57 @@ export async function fetchStaffOnboardingQrSvg(
   return response.text();
 }
 
+// ---- Clients (people with a client account) ----
+
+export interface ClientRow {
+  id: string;
+  displayName: string;
+  username: string;
+  email: string;
+  phone: string | null;
+  status: string;
+  marketingOptIn: boolean;
+  emailVerified: boolean;
+  visits: number;
+  lastVisitAt: string | null;
+  createdAt: string;
+}
+
+function clientsQuery(opts: { q?: string; marketingOnly?: boolean; limit?: number; offset?: number }): string {
+  const qs = new URLSearchParams();
+  if (opts.q) qs.set("q", opts.q);
+  if (opts.marketingOnly) qs.set("marketingOnly", "true");
+  if (opts.limit) qs.set("limit", String(opts.limit));
+  if (opts.offset) qs.set("offset", String(opts.offset));
+  const tail = qs.toString();
+  return tail ? `?${tail}` : "";
+}
+
+export function listClients(
+  accessToken: string,
+  opts: { q?: string; marketingOnly?: boolean; limit?: number; offset?: number } = {},
+) {
+  return request<{ total: number; marketingTotal: number; clients: ClientRow[] }>(
+    `/clients${clientsQuery(opts)}`,
+    {},
+    accessToken,
+  );
+}
+
+/** The client list as CSV text, to hand to the system share sheet. */
+export async function fetchClientsCsv(
+  accessToken: string,
+  opts: { q?: string; marketingOnly?: boolean } = {},
+): Promise<string> {
+  const response = await fetch(`${API_BASE_URL}/clients/export.csv${clientsQuery(opts)}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!response.ok) {
+    await throwForStatus(response);
+  }
+  return response.text();
+}
+
 // ---- QR staff onboarding, the new starter's side ----
 //
 // Unauthenticated: the person calling these has an account that is not
@@ -3492,6 +3566,8 @@ export type StaffBooking = {
   notified: string[];
   bookedBy: string;
   tasks: { id: string; title: string; status: string }[];
+  /** The person is not on this site's staff. The booking stands, but is flagged. */
+  offSite?: boolean;
 };
 export type BookStaffInput = {
   siteId: string;
@@ -3548,11 +3624,14 @@ export const sendBookingBatch = (t: string, input: { siteId: string; entries: Bo
     updated: StaffBooking[];
     cancelled: StaffBooking[];
     skipped: { userId: string; userName: string; date: string; reason?: string }[];
+    /** People booked who are not on the site's staff: allowed, but flagged. */
+    offSite?: { userId: string; userName: string }[];
   }>("/schedule/bookings/batch", { method: "POST", body: JSON.stringify(input) }, t);
 export const bookStaff = (t: string, input: BookStaffInput) =>
   request<{
     created: StaffBooking[];
     skipped: { userId: string; userName: string; date: string }[];
+    offSite?: { userId: string; userName: string }[];
   }>("/schedule/bookings", { method: "POST", body: JSON.stringify(input) }, t);
 /** The shifts set up for a site. They belong to Schedule: bookings name them, clock-in takes its
  * expected hours from them, and stock handover counts follow them. */
@@ -4303,6 +4382,19 @@ export function updatePlatformFeedback(
   );
 }
 
+/** The social media links shown on the landing pages. */
+export function getSocialLinks() {
+  return request<{ links: Record<string, string> }>("/auth/social-links", {});
+}
+/** Platform operators only: replace the links; an empty one is removed. */
+export function setSocialLinks(accessToken: string, links: Record<string, string>) {
+  return request<{ links: Record<string, string> }>(
+    "/platform/social-links",
+    { method: "PUT", body: JSON.stringify({ links }) },
+    accessToken,
+  );
+}
+
 export type MaintenanceSummary = Record<
   MaintenanceQueue | "critical",
   number
@@ -4560,6 +4652,12 @@ export type SomaEvent = {
   siteIds: string[];
   sites: { id: string; name: string }[];
   ownSites: boolean;
+  /** Module keys switched on in the event's own workspace. */
+  modules: string[];
+  /** Whether the event's own workspace (its own organisation) has been made: on publish. */
+  hasWorkspace: boolean;
+  /** The signed-in person (not a manager) has been put on the event and can open its workspace. */
+  isMember: boolean;
   status: EventStatus;
   /** Only for a published event: where "now" falls in its timeline. */
   phase: EventPhase | null;
@@ -4581,7 +4679,45 @@ export type EventInput = {
   teardownEnd: string | null;
   siteIds: string[];
   ownSites: boolean;
+  modules: string[];
 };
+
+export type EventWorkspaceGrant = {
+  accessToken: string;
+  expiresIn: number;
+  tenantId: string;
+  tenantName: string;
+  eventId: string;
+  readOnly: boolean;
+};
+
+/** One of the organiser's people, and whether they are on the event. */
+export type EventPerson = { id: string; name: string; email: string; role: string; onEvent: boolean };
+
+export const listEventPeople = (t: string, id: string) => request<EventPerson[]>(`/events/${encodeURIComponent(id)}/people`, {}, t);
+/** Puts exactly these people on the event; anyone left out comes off. */
+export const setEventPeople = (t: string, id: string, userIds: string[]) =>
+  request<{ added: number; removed: number; kept: number }>(`/events/${encodeURIComponent(id)}/people`, { method: "PUT", body: JSON.stringify({ userIds }) }, t);
+
+/** One of the organisation's sites, and whether it has been brought into the event. */
+export type EventOrgSite = { id: string; name: string; address: string; active: boolean; rooms: number; inEvent: boolean };
+export type BroughtInTally = { sites: number; rooms: number; checklists: number; stockItems: number; menuItems: number };
+
+export const listEventOrgSites = (t: string, id: string) => request<EventOrgSite[]>(`/events/${encodeURIComponent(id)}/org-sites`, {}, t);
+/** Copies these sites, with their rooms, tables, menus and setup, into the event's workspace. */
+export const bringSitesIntoEvent = (t: string, id: string, siteIds: string[]) =>
+  request<BroughtInTally>(`/events/${encodeURIComponent(id)}/org-sites`, { method: "POST", body: JSON.stringify({ siteIds }) }, t);
+
+/** The event modules the organiser's plan allows, in display order. */
+export const listEventModuleChoices = (t: string) => request<string[]>("/events/modules", {}, t);
+
+/** A short-lived session inside the event's own workspace, as the signed-in manager. Like a support session it has
+ * no refresh token: renew it with refreshImpersonation while it is in use. */
+export async function enterEventWorkspace(t: string, id: string) {
+  const result = await request<EventWorkspaceGrant>(`/events/${encodeURIComponent(id)}/enter`, { method: "POST" }, t);
+  impersonationTokens.add(result.accessToken);
+  return result;
+}
 
 export const listEvents = (t: string, scope: EventScope = "current") =>
   request<SomaEvent[]>(`/events?${new URLSearchParams({ scope })}`, {}, t);
@@ -4758,6 +4894,8 @@ export interface GameSummary {
 }
 
 export interface GamePlayer {
+  /** Joined with just a name: no email. */
+  isGuest?: boolean;
   id: string;
   name: string;
   username: string;
@@ -4777,6 +4915,7 @@ export interface TournamentMatch {
   status: "pending" | "ready" | "done" | "bye";
   tableId: string | null;
   /** How many frames the match is the best of (1 = a single game). */
+  votes?: { a: number; b: number };
   bestOf: number;
   aScore: number;
   bScore: number;
@@ -4870,8 +5009,52 @@ export interface TournamentStanding {
   champion: boolean;
 }
 
+/** The head-to-head card shown before a match. `secondsLeft` is how long it stays up. */
+export interface VersusCard {
+  id: string;
+  secondsLeft: number;
+  gameName: string;
+  format: TournamentFormat;
+  round: number;
+  rounds: number;
+  bestOf: number;
+  aScore: number;
+  bScore: number;
+  tableName: string | null;
+  a: { name: string; username: string };
+  b: { name: string; username: string };
+  /** Past meetings, winning runs and titles. */
+  form?: {
+    meetings: { a: number; b: number };
+    a: { streak: number; titles: number };
+    b: { streak: number; titles: number };
+  };
+}
+
+export interface CelebrationCard {
+  id: string;
+  secondsLeft: number;
+  kind: "advance" | "champion";
+  gameName: string;
+  format: TournamentFormat;
+  round: number;
+  rounds: number;
+  name: string;
+  username: string;
+}
+
 export interface GameView {
   id: string;
+  /** Set while a versus reveal is showing. Missing from an older backend. */
+  /** Staff only: the page anyone can watch and join from. */
+  watchUrl?: string;
+  versus?: VersusCard | null;
+  celebration?: CelebrationCard | null;
+  guessers?: { name: string; username: string; correct: number; total: number }[];
+  /** Bracket games only. */
+  predictions?: { enabled: boolean; closeMinutes: number };
+  /** Returned by the first "Show VS" of a match: who got the "You're up" notification. */
+  called?: { reached: string[]; notReached: string[] };
   name: string;
   format: TournamentFormat;
   config: GameConfig;
@@ -5017,6 +5200,8 @@ export interface GameHistory {
 }
 
 export interface StaffPlayer {
+  /** Joined with just a name: no email. */
+  isGuest?: boolean;
   id: string;
   username: string;
   displayName: string;
@@ -5479,6 +5664,12 @@ export const setGameWinner = (
     jsonBody("PUT", { round, position, winnerId, confirm }),
     t,
   );
+export const showGameVersus = (t: string, id: string, round: number, position: number) =>
+  request<GameView>(`${tn}/${id}/versus`, jsonBody("POST", { round, position }), t);
+export const hideGameVersus = (t: string, id: string) =>
+  request<GameView>(`${tn}/${id}/versus`, { method: "DELETE" }, t);
+export const setGamePredictions = (t: string, id: string, input: { enabled: boolean; closeMinutes: number }) =>
+  request<GameView>(`${tn}/${id}/predictions`, jsonBody("PUT", input), t);
 export const getGameLeaderboard = (t: string, period: string) =>
   request<{ period: string; entries: GameLeaderboardEntry[] }>(
     `${tn}/leaderboard?period=${period}`,
@@ -5713,3 +5904,97 @@ export const listLabelPrints = (token: string, search = "") =>
 
 export const getLabelPrint = (token: string, id: string) =>
   request<LabelPrintResult>(`/labels/prints/${encodeURIComponent(id)}`, {}, token);
+
+// ---- Car wash ----
+
+const carWashSiteQuery = (siteId: string | null) => (siteId ? `?siteId=${encodeURIComponent(siteId)}` : "");
+
+export const getCarWashMe = (token: string) => request<CarWashMe>("/car-wash/me", {}, token);
+
+export const getCarWashRoles = (token: string) => request<CarWashRoles>("/car-wash/roles", {}, token);
+
+export const updateCarWashRoles = (token: string, roles: string[] | null) =>
+  request<CarWashRoles>("/car-wash/roles", { method: "PUT", body: JSON.stringify({ roles }) }, token);
+
+export const updateCarWashConfig = (token: string, config: Partial<CarWashConfig>) =>
+  request<CarWashConfig>("/car-wash/config", { method: "PUT", body: JSON.stringify({ config }) }, token);
+
+export const listCarWashBays = (token: string, siteId: string | null = null) =>
+  request<CarWashBay[]>(`/car-wash/bays${carWashSiteQuery(siteId)}`, {}, token);
+
+export const saveCarWashBay = (token: string, input: CarWashBayInput, id?: string) =>
+  request<CarWashBay>(
+    id ? `/car-wash/bays/${encodeURIComponent(id)}` : "/car-wash/bays",
+    { method: id ? "PUT" : "POST", body: JSON.stringify(input) },
+    token,
+  );
+
+export const deleteCarWashBay = (token: string, id: string) =>
+  request<void>(`/car-wash/bays/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+
+export const listCarWashPackages = (token: string, siteId: string | null = null) =>
+  request<CarWashPackage[]>(`/car-wash/packages${carWashSiteQuery(siteId)}`, {}, token);
+
+export const saveCarWashPackage = (token: string, input: CarWashPackageInput, id?: string) =>
+  request<CarWashPackage>(
+    id ? `/car-wash/packages/${encodeURIComponent(id)}` : "/car-wash/packages",
+    { method: id ? "PUT" : "POST", body: JSON.stringify(input) },
+    token,
+  );
+
+export const deleteCarWashPackage = (token: string, id: string) =>
+  request<void>(`/car-wash/packages/${encodeURIComponent(id)}`, { method: "DELETE" }, token);
+
+export const listCarWashJobs = (token: string, siteId: string | null, search = "", scope: "active" | "history" = "active") =>
+  request<CarWashJob[]>(
+    `/car-wash/jobs?${siteId ? `siteId=${encodeURIComponent(siteId)}&` : ""}search=${encodeURIComponent(search)}&scope=${scope}`,
+    {},
+    token,
+  );
+
+export const listCarWashDriveOffs = (token: string, siteId: string | null) =>
+  request<CarWashJob[]>(`/car-wash/drive-offs${carWashSiteQuery(siteId)}`, {}, token);
+
+export const createCarWashJob = (token: string, input: CarWashJobInput) =>
+  request<CarWashJob>("/car-wash/jobs", { method: "POST", body: JSON.stringify(input) }, token);
+
+export const setCarWashJobStatus = (token: string, id: string, status: string) =>
+  request<CarWashJob>(
+    `/car-wash/jobs/${encodeURIComponent(id)}/status`,
+    { method: "PUT", body: JSON.stringify({ status }) },
+    token,
+  );
+
+export const payCarWashJob = (token: string, id: string, method: PayMethod) =>
+  request<CarWashJob>(
+    `/car-wash/jobs/${encodeURIComponent(id)}/pay`,
+    { method: "POST", body: JSON.stringify({ method }) },
+    token,
+  );
+
+export const rateCarWashJob = (token: string, id: string, rating: number, comment = "") =>
+  request<CarWashJob>(
+    `/car-wash/jobs/${encodeURIComponent(id)}/rating`,
+    { method: "POST", body: JSON.stringify({ rating, comment }) },
+    token,
+  );
+
+export const listCarWashTemplates = (token: string) =>
+  request<CarWashTemplate[]>("/car-wash/templates", {}, token);
+
+export const applyCarWashTemplates = (token: string, siteId: string, keys: string[]) =>
+  request<{ added: string[]; skipped: string[] }>(
+    "/car-wash/templates/apply",
+    { method: "POST", body: JSON.stringify({ siteId, keys }) },
+    token,
+  );
+
+export const decideCarWashExtra = (token: string, jobId: string, addonId: string, approve: boolean) =>
+  request<CarWashJob>(
+    `/car-wash/jobs/${encodeURIComponent(jobId)}/extras/${encodeURIComponent(addonId)}`,
+    { method: "POST", body: JSON.stringify({ approve }) },
+    token,
+  );
+
+export const getCarWashJob = (token: string, id: string) =>
+  request<CarWashJobDetail>(`/car-wash/jobs/${encodeURIComponent(id)}`, {}, token);

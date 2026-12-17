@@ -74,6 +74,7 @@ export default function ManageProfile() {
         <ScheduleRow />
         <PayRunsRow />
         <SettingsRow icon="people-outline" title="View your team" onPress={() => router.push("/manage-team")} />
+        <SettingsRow icon="person-circle-outline" title="Clients" sub="People with a client account, and who agreed to marketing" onPress={() => router.push("/manage-clients" as never)} />
         {currentUser?.canOnboardStaff !== false && (
           <SettingsRow icon="person-add-outline" title="Add a team member" onPress={() => router.push("/manage-add-staff")} />
         )}

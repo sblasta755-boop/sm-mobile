@@ -15,6 +15,7 @@ export type HomeTileKey =
   | "maintenance"
   | "verification"
   | "labels"
+  | "car-wash"
   | "events"
   | "progress"
   | "games";
@@ -57,6 +58,8 @@ export interface HomeTileInput {
   verification?: boolean;
   /** The Label printing module is on. */
   labels?: boolean;
+  /** The Car wash module is on and this person runs it. */
+  carWash?: boolean;
   /** The Events module is on. */
   events?: boolean;
   /** Gamification is on for this person. */
@@ -175,6 +178,15 @@ export function homeTiles(input: HomeTileInput): HomeTile[] {
       icon: "pricetag-outline",
       action: { kind: "route", path: "/labels" },
       hint: "Prep and use-by",
+    });
+  }
+  if (input.carWash) {
+    tiles.push({
+      key: "car-wash",
+      label: "Car wash",
+      icon: "car-outline",
+      action: { kind: "route", path: "/car-wash" },
+      hint: "Jobs and payment",
     });
   }
   if (input.events) {

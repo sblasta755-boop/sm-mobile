@@ -19,6 +19,7 @@ import { usePullToRefresh } from "@/features/pullRefresh";
 import { rememberScroll, savedScrollFor } from "@/features/lastLocationStore";
 import { homePathForRole, useRoleLabel } from "@/features/roles";
 import { ProfileMenuSheet } from "@/components/ProfileMenuSheet";
+import { EventWorkspaceBanner } from "@/components/EventWorkspaceBanner";
 import { SyncBanner } from "@/components/SyncBanner";
 import { colors, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
@@ -47,6 +48,7 @@ const TAB_ROOT_PATHS = new Set([
   // (manage)
   "/manage-home",
   "/manage-team",
+  "/manage-clients",
   "/manage-add-staff",
   "/manage-maintenance",
   "/manage-approvals",
@@ -183,6 +185,7 @@ export function Screen({
         )}
       </View>
 
+      <EventWorkspaceBanner />
       <SyncBanner />
 
       <Content

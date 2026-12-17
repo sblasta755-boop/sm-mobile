@@ -8,6 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "@/components/Screen";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
+import { PeriodPicker } from "@/components/PeriodPicker";
 import { appAlert } from "@/components/Dialog";
 import {
   getMaintenanceJob,
@@ -74,6 +75,8 @@ export default function MaintenanceReportScreen() {
   const [nowIso] = useState(() => new Date().toISOString());
 
   const site = sites.find((s) => s.id === siteId) ?? sites[0];
+  // Effects key on the id: a refresh rebuilds every site object, which would refetch the report.
+  const activeSiteId = site?.id;
   const token = state.accessToken;
   const def = MAINTENANCE_REPORTS.find((r) => r.kind === kind)!;
   const span = (Date.parse(end) - Date.parse(start)) / 864e5;
@@ -94,11 +97,11 @@ export default function MaintenanceReportScreen() {
   }, [token, on]);
 
   useEffect(() => {
-    if (!token || !site || !on || tooLong || badRange) return;
+    if (!token || !activeSiteId || !on || tooLong || badRange) return;
     let cancelled = false;
     setLoading(true);
     setError("");
-    listMaintenanceJobs(token, "all", { siteId: site.id, start, end })
+    listMaintenanceJobs(token, "all", { siteId: activeSiteId, start, end })
       .then(async (list) => {
         if (cancelled) return;
         setJobs(list as unknown as McJob[]);
@@ -118,7 +121,7 @@ export default function MaintenanceReportScreen() {
     return () => {
       cancelled = true;
     };
-  }, [token, site, on, start, end, tooLong, badRange, kind]);
+  }, [token, activeSiteId, on, start, end, tooLong, badRange, kind]);
 
   useEffect(() => {
     if (kind !== "workorder" || !token || !jobId) return setJob(null);
@@ -245,8 +248,18 @@ export default function MaintenanceReportScreen() {
       )}
 
       <Card style={styles.card}>
-        <Stepper label={kind === "workorder" ? "Jobs reported from" : "From"} value={start} onChange={setStart} />
-        <Stepper label="To" value={end} onChange={setEnd} />
+        <PeriodPicker
+          unit="range"
+          label={kind === "workorder" ? "Jobs reported in" : "Period"}
+          value={{ start, end }}
+          onChange={(p) => {
+            setStart(p.start);
+            setEnd(p.end);
+          }}
+              today={today}
+              maxDate={today}
+              maxDays={MAINTENANCE_MAX_DAYS}
+        />
         {badRange && <Text style={styles.warn}>The end date is before the start date.</Text>}
         {tooLong && <Text style={styles.warn}>Choose a period of a year or less.</Text>}
       </Card>
@@ -308,23 +321,6 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[styles.chip, on && styles.chipOn]}>
       <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
     </Pressable>
-  );
-}
-
-function Stepper({ label, value, onChange }: { label: string; value: string; onChange: (next: string) => void }) {
-  return (
-    <View>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.dateRow}>
-        <Pressable accessibilityLabel={`${label}: earlier`} onPress={() => onChange(addDays(value, -1))} style={styles.step}>
-          <Ionicons name="chevron-back" size={18} color={colors.foreground} />
-        </Pressable>
-        <Text style={styles.dateText}>{longDate(value)}</Text>
-        <Pressable accessibilityLabel={`${label}: later`} onPress={() => onChange(addDays(value, 1))} style={styles.step}>
-          <Ionicons name="chevron-forward" size={18} color={colors.foreground} />
-        </Pressable>
-      </View>
-    </View>
   );
 }
 

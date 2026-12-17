@@ -108,6 +108,7 @@ export default function PlatformTabsLayout() {
       <Tabs.Screen name="platform-feedback" options={{ href: null }} />
       <Tabs.Screen name="platform-notifications" options={{ href: null }} />
       <Tabs.Screen name="platform-logins" options={{ href: null }} />
+      <Tabs.Screen name="platform-socials" options={{ href: null }} />
       <Tabs.Screen name="platform-organisation/[tenantId]" options={{ href: null }} />
       <Tabs.Screen name="platform-org-users/[tenantId]" options={{ href: null }} />
       <Tabs.Screen name="platform-org-user/[tenantId]" options={{ href: null }} />

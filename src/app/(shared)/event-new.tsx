@@ -1,15 +1,18 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Redirect, router, useLocalSearchParams } from "expo-router";
 import { ActivityIndicator, Pressable, StyleSheet, Switch, Text, TextInput, View } from "react-native";
 import { FormSteps } from "@/components/FormSteps";
+import { Button } from "@/components/Button";
 import { Checkbox } from "@/components/Checkbox";
 import { SearchableList } from "@/components/SearchableList";
 import { SelectField } from "@/components/SelectField";
 import { appAlert } from "@/components/Dialog";
-import { createEvent, getEvent, updateEvent, type SomaEvent } from "@/api/client";
+import { createEvent, getEvent, listEventModuleChoices, updateEvent, type SomaEvent } from "@/api/client";
 import {
   COMMON_ZONES,
+  EVENT_MODULES,
   FIELD_HELP,
+  moduleLabel,
   blankEventForm,
   formFromEvent,
   inputFromForm,
@@ -22,7 +25,7 @@ import { useHomePath } from "@/features/roles";
 import { useSmartClean } from "@/features/store";
 import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
-/** Create or change an event in three short steps: the basics, the timeline, then the sites. `?id=` edits one. */
+/** Create or change an event in three short steps: the basics, the timeline, then the modules its workspace gets. `?id=` edits one. */
 export default function EventNewScreen() {
   useThemeVersion(); // re-render with the new colours when the theme changes
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -37,7 +40,7 @@ export default function EventNewScreen() {
   const [publish, setPublish] = useState(false);
   const [saving, setSaving] = useState(false);
   const patch = (p: Partial<EventFormValues>) => setForm((f) => ({ ...f, ...p }));
-  const sites = useMemo(() => state.sites.map((s) => ({ id: s.id, name: s.name })), [state.sites]);
+  const [choices, setChoices] = useState<string[] | null>(null);
 
   useEffect(() => {
     if (!id || !token) return;
@@ -55,13 +58,34 @@ export default function EventNewScreen() {
     };
   }, [id, token]);
 
+  // The modules the organiser's plan offers. One already on stays listed so it can be switched off.
+  useEffect(() => {
+    if (!token || loading) return;
+    let live = true;
+    listEventModuleChoices(token)
+      .then((keys) => {
+        if (!live) return;
+        setChoices([...keys, ...form.modules.filter((m) => !keys.includes(m))]);
+        if (!editing) setForm((f) => ({ ...f, modules: f.modules.filter((m) => keys.includes(m)) }));
+      })
+      .catch(() => live && setChoices([]));
+    return () => {
+      live = false;
+    };
+    // Once the form has its starting values.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, loading]);
+
   if (!on || !canManage) return <Redirect href={homePath as never} />;
   if (loading) return <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.xl }} />;
 
   const zoneOk = isValidZone(form.timezone.trim());
   const timeline = !zoneOk ? "Check the time zone" : timelineProblem(form);
-  const toggleSite = (siteId: string) =>
-    patch({ siteIds: form.siteIds.includes(siteId) ? form.siteIds.filter((s) => s !== siteId) : [...form.siteIds, siteId] });
+  // Select all / Clear all act on what the search shows, so "search, then select all" picks just those.
+  const setMany = (keys: string[], on: boolean) =>
+    patch({ modules: on ? [...form.modules, ...keys.filter((k) => !form.modules.includes(k))] : form.modules.filter((m) => !keys.includes(m)) });
+  const toggleModule = (key: string) =>
+    patch({ modules: form.modules.includes(key) ? form.modules.filter((m) => m !== key) : [...form.modules, key] });
 
   const save = async () => {
     if (!token || saving) return;
@@ -124,39 +148,52 @@ export default function EventNewScreen() {
           ),
         },
         {
-          key: "sites",
-          title: "Sites",
-          blurb: FIELD_HELP.sites,
+          key: "modules",
+          title: "Modules",
+          blurb: FIELD_HELP.modules,
+          blocked: choices === null ? "Loading the modules your plan includes" : null,
           content: (
             <>
-              <SearchableList items={sites} fields={(s) => [s.name]} label="Search sites">
-                {(shown) => (
-                  <View style={styles.list}>
-                    {shown.length === 0 && <Text style={styles.muted}>No sites found</Text>}
-                    {shown.map((s) => (
-                      <Pressable key={s.id} accessibilityRole="checkbox" accessibilityState={{ checked: form.siteIds.includes(s.id) }} style={styles.siteRow} onPress={() => toggleSite(s.id)}>
-                        <Checkbox checked={form.siteIds.includes(s.id)} onChange={() => toggleSite(s.id)} />
-                        <Text style={styles.siteName}>{s.name}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
-                )}
+              {choices !== null && choices.length === 0 && (
+                <Text style={styles.muted}>Your plan has no extra modules for events. The workspace still has sites, tasks and clock-in.</Text>
+              )}
+              <SearchableList items={choices ?? []} fields={(key) => [moduleLabel(key), EVENT_MODULES[key]?.help ?? ""]} label="Search modules">
+                {(shown) => {
+                  const allOn = shown.length > 0 && shown.every((k) => form.modules.includes(k));
+                  return (
+                    <>
+                      {shown.length > 0 && (
+                        <View style={styles.selectRow}>
+                          <Text style={styles.muted}>
+                            {form.modules.length} of {choices?.length ?? 0} chosen
+                          </Text>
+                          <Button variant="ghost" onPress={() => setMany(shown, !allOn)}>
+                            {allOn ? "Clear all" : "Select all"}
+                          </Button>
+                        </View>
+                      )}
+                      <View style={styles.list}>
+                        {shown.length === 0 && <Text style={styles.muted}>No modules found</Text>}
+                        {shown.map((key) => (
+                          <Pressable key={key} accessibilityRole="checkbox" accessibilityState={{ checked: form.modules.includes(key) }} style={styles.siteRow} onPress={() => toggleModule(key)}>
+                            <Checkbox checked={form.modules.includes(key)} onChange={() => toggleModule(key)} />
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.siteName}>{moduleLabel(key)}</Text>
+                              <Text style={styles.muted}>{EVENT_MODULES[key]?.help}</Text>
+                            </View>
+                          </Pressable>
+                        ))}
+                      </View>
+                    </>
+                  );
+                }}
               </SearchableList>
-              <Text style={styles.muted}>
-                {form.siteIds.length} site{form.siteIds.length === 1 ? "" : "s"} chosen
-              </Text>
-              <View style={styles.rowBetween}>
-                <View style={{ flex: 1 }}>
-                  <Text style={styles.label}>Switch these sites on and off with the event</Text>
-                  <Text style={styles.muted}>For a venue made just for this event. They turn on when it goes live and off when it closes. Leave this off for sites that run all year.</Text>
-                </View>
-                <Switch value={form.ownSites} onValueChange={(ownSites) => patch({ ownSites })} />
-              </View>
+              <Text style={styles.muted}>Sites, tasks and clock-in are always on. You can change modules later.</Text>
               {!editing && (
                 <View style={styles.rowBetween}>
                   <View style={{ flex: 1 }}>
                     <Text style={styles.label}>Publish when saved</Text>
-                    <Text style={styles.muted}>A published event goes live by itself when build starts. Needs at least one site.</Text>
+                    <Text style={styles.muted}>{"Publishing makes the event's workspace so you can set it up. The event then goes live by itself when build starts."}</Text>
                   </View>
                   <Switch value={publish} onValueChange={setPublish} />
                 </View>
@@ -179,6 +216,7 @@ const styles = themedStyles(() =>
     list: { gap: 2, maxHeight: 280 },
     siteRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: spacing.sm },
     siteName: { fontSize: typography.body, color: colors.foreground, flex: 1 },
+    selectRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.md },
     rowBetween: { flexDirection: "row", alignItems: "flex-start", gap: spacing.md, borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: spacing.md },
   }),
 );

@@ -102,6 +102,9 @@ function extractCode(raw: string): string {
   // "Customer-facing" section docstring on the backend for why the
   // customer QR moved from a session token to the table's own permanent
   // code.
+  // A wash bay's poster (/wash/<code>) is read as printed: older codes are mixed case.
+  const wash = raw.match(/\/wash\/([^/?#]+)/i);
+  if (wash) return decodeURIComponent(wash[1]);
   const match = raw.match(/\/(?:scan|table)\/([^/?#]+)/i);
   if (match) return decodeURIComponent(match[1]).toUpperCase();
   return raw.trim().toUpperCase();

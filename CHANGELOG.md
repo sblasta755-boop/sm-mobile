@@ -3,6 +3,136 @@
 Own versioning (not the store version in `app.json`): `MAJOR.MINOR.PATCH`. MAJOR = breaking change, MINOR = new feature, PATCH = fix or internal change.
 Newest first. One entry per piece of work.
 
+## 1.54.1 - 2026-12-16
+### Changed
+- Attendance register: role headings are bold and shaded in the Excel file too, with the same stronger blue in the printout and PDF. CSV files cannot hold colour.
+
+## 1.54.0 - 2026-12-16
+### Added
+- Attendance register: filter by one or more roles, and list everyone, only those who came in, those not in, or those on leave.
+
+## 1.53.2 - 2026-12-16
+### Changed
+- Attendance register: people are listed under their role, with a count for each.
+- In the printout and PDF, icons replace the words: green tick in, red cross not in, blue L leave, grey dash closed. In the Excel and CSV files the marks stay as words.
+
+## 1.53.1 - 2026-12-16
+### Changed
+- Attendance register (print, PDF, CSV): now only says whether each person was in. Clock times, hours and the signature column are gone.
+
+## 1.53.0 - 2026-12-16
+### Added
+- One period picker on every report: shortcuts (Today, Last week, Last month and more), previous and next, a calendar for any dates, and the chosen dates written out.
+### Changed
+- Schedule reports by role, person and leave open on the whole month, not today alone.
+
+## 1.52.0 - 2026-12-16
+Needs backend 1.57.0.
+### Added
+- Platform console: a Social media screen to set the landing page's links.
+
+## 1.51.1 - 2026-12-16
+### Fixed
+- Attendance, timesheet, overtime and maintenance reports no longer reload by themselves each time the app refreshes its data in the background, which could end in "Rate limit exceeded" (429).
+- A read that is refused with 429 now waits for the time the server asks (up to 5 seconds) and tries once more.
+
+## 1.49.0 - 2026-12-15
+### Changed
+- Car wash redesigned to match the web: icon tabs, summary banner, stage filters, number-plate job cards with a progress track, history by day, a settings menu, and a two-step new job.
+### Added
+- "Take payment" on the Drive-offs tab, with the total still owed.
+
+## 1.51.0 - 2026-12-13
+Needs backend 1.56.0.
+### Added
+- Games: "Share watch link" on the host's game screen, so anyone can follow a game without signing in.
+- Players who joined with just a name show as "Guest".
+
+## 1.50.0 - 2026-12-13
+Needs backend 1.55.0.
+### Added
+- Games: a champion takeover with confetti and an "advances" flash after each match on the host's game screen.
+- The versus card shows past meetings, winning streaks and titles.
+- "Show VS" notifies both players; the host is told who has no alerts on.
+- Predict the winner: on/off and closing time on the game screen, the votes on each match, and the best guessers.
+
+## 1.49.0 - 2026-12-13
+Needs backend 1.54.0.
+### Added
+- Games: a versus reveal. "Show VS" on a match waiting to be played puts an animated head-to-head card on this phone, the wall screen and the players' pages for 15 seconds; "End on all screens" takes it down.
+
+## 1.48.0 - 2026-12-13
+### Added
+- Car wash > New job: "Scan licence disc" fills the number plate and vehicle description from the disc's barcode. Only the plate, make, model and colour are kept.
+
+## 1.47.2 - 2026-12-13
+### Changed
+- Car wash settings says where the marketing agreement wording is shown.
+
+## 1.47.1 - 2026-12-13
+### Changed
+- Car wash > Settings no longer shares bay links: posters are designed and printed on the web QR codes screen.
+
+## 1.47.0 - 2026-12-13
+Needs backend 1.52.0.
+### Added
+- Car wash > Settings > Bays and lanes: choose bay or lane; the spaces are the ones in the site layout.
+- Scanning a bay's poster reads its code.
+
+## 1.46.0 - 2026-12-13
+Needs backend 1.51.0.
+### Added
+- Car wash > History: tap a card to open its details: times, who washed it, items, payment, rating, timeline, checklist and photos.
+
+## 1.45.0 - 2026-12-13
+Needs backend 1.50.0.
+### Added
+- Car wash jobs show what a customer asked for, with Add and Decline.
+- Car wash > Settings > Bays: share a bay's customer link.
+
+## 1.44.0 - 2026-12-13
+Needs backend 1.49.0.
+### Added
+- Car wash: a History tab, counts at the top of Jobs and History, a coloured status and how each job was paid.
+### Changed
+- The Rate button is gone: staff no longer rate their own work.
+- Start wash and Mark done show only to the person assigned to the job and to supervisors and managers.
+
+## 1.43.0 - 2026-12-13
+Needs backend 1.48.0.
+### Added
+- Car wash > Settings > Packages and add-ons: "Start from templates" adds ready-made packages (each with its checklist) and add-ons to a site.
+
+## 1.42.0 - 2026-12-13
+Needs backend 1.47.0.
+### Added
+- Car wash (module, off until switched on): a Car wash tab for staff roles that run it (in place of Actions), a Car wash entry for supervisors and managers, and a home tile. Jobs and Drive-offs, new job, start, done, take payment, rate, hand over.
+- Car wash has a Settings tab for managers: roles, bays, packages and add-ons, intake, payment and rating rules.
+- New built-in role "Car washer".
+
+## 1.41.0 - 2026-12-12
+Needs backend 1.45.0.
+### Added
+- Managers: Profile > Work > Clients lists everyone with a client account (search, visits, last visit, who agreed to marketing) and shares the list as a CSV. Site managers only see clients from their own sites.
+
+## 1.40.0 - 2026-12-10
+### Added
+- Managers (organisation administrators, operations managers, site managers) get a "Verify an order" shortcut on their home row, next to Reports, when Order verification is switched on.
+- Supervisors get a "Verify an order" card on their home, like the staff, so they can verify an order when needed.
+
+## 1.39.0 - 2026-12-10
+Needs backend 1.42.0.
+### Added
+- Events get their own workspace when published: its own sites, staff and records, kept apart from the organisation and other events. The event screen shows the workspace's modules and an Open workspace button; a banner on every screen says you are in the event's workspace, with Back.
+- The event form's last step chooses the workspace's modules (as the plan allows) instead of picking sites.
+- The workspace session is renewed while open and when the app comes back to the front. Restarting the app returns to the organisation.
+- Opening or leaving a workspace waits until changes and photos saved offline have been sent, so none go to the wrong organisation.
+- The module step has search and Select all / Clear all (acting on what the search shows).
+- Open workspace shows for every published or live event, including ones published before workspaces existed (the workspace is made on first open). The list and event screen say plainly whether a workspace is ready.
+- People from my organisation: managers choose who works an event, with search and Select all. Those people see the event and an Open workspace button, and keep their own login.
+- New look for events. The event screen has a header in the status colour, with a line on where it stands, a vertical timeline that fills as the event goes, and a workspace card with module icons. It shows the one next step as the main button, and Edit, Copy and Delete under More. List cards show a date block, the countdown and a progress bar.
+- Sites from my organisation: bring a place you already run into the event with its rooms, tables, layout, checklists, stock, menus and table-service settings, with search and Select all. Printed QR codes keep working and go to the event while it is live.
+
 ## 1.38.2 - 2026-12-09
 Needs a new APK.
 ### Fixed

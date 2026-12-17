@@ -19,7 +19,8 @@ import { useSmartClean } from "@/features/store";
 import { useClosedDays } from "@/features/useClosedDays";
 import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
-type Person = { id: string; name: string; role: string };
+/** offSite: booked here but not on the site's staff, so not offered for booking; shown flagged. */
+type Person = { id: string; name: string; role: string; offSite?: boolean };
 type Cell = { person: Person; day: string; booking: StaffBooking | null; marked: DraftEntry | null };
 
 const WEEKDAY = (iso: string) => parseDateKey(iso).toLocaleDateString("en-ZA", { weekday: "narrow" });
@@ -81,7 +82,19 @@ export function RosterView() {
     void load();
   }, [load]);
 
-  const shown = useMemo(() => fuzzyFilter(people ?? [], query, (p: Person) => [p.name, p.role.replace(/_/g, " ")]), [people, query]);
+  // Someone booked here who is not on the site's staff still gets a row, flagged, so the booking is not hidden.
+  const rows = useMemo(() => {
+    const list: Person[] = people ?? [];
+    const ids = new Set(list.map((p) => p.id));
+    const extra = new Map<string, Person>();
+    for (const b of bookings ?? []) {
+      if (b.siteId === siteId && b.status !== "cancelled" && !ids.has(b.userId)) {
+        extra.set(b.userId, { id: b.userId, name: b.userName, role: "", offSite: true });
+      }
+    }
+    return [...list, ...extra.values()];
+  }, [people, bookings, siteId]);
+  const shown = useMemo(() => fuzzyFilter(rows, query, (p: Person) => [p.name, p.role.replace(/_/g, " ")]), [rows, query]);
   const bookingFor = (userId: string, day: string) =>
     (bookings ?? []).find((b) => b.userId === userId && b.date === day && b.status !== "cancelled") ?? null;
   const today = dateKey(new Date());
@@ -122,7 +135,7 @@ export function RosterView() {
       {(people === null || bookings === null) && <ActivityIndicator color={colors.primary} />}
       {people !== null && bookings !== null && shown.length === 0 && (
         <Card>
-          <Text style={styles.muted}>{people.length === 0 ? "No one can be booked at this site yet." : "No one found."}</Text>
+          <Text style={styles.muted}>{rows.length === 0 ? "No staff are assigned to this site yet. Add people to it on the Staff page." : "No one found."}</Text>
         </Card>
       )}
       {people !== null &&
@@ -130,7 +143,14 @@ export function RosterView() {
         shown.map((person) => (
           <Card key={person.id} style={styles.person}>
             <Text style={styles.name}>{person.name}</Text>
-            <Text style={styles.role}>{person.role.replace(/_/g, " ")}</Text>
+            {person.offSite ? (
+              <View style={styles.offSite}>
+                <Ionicons name="warning-outline" size={12} color={colors.warningForeground} />
+                <Text style={styles.offSiteText}>Not on this site's staff</Text>
+              </View>
+            ) : (
+              <Text style={styles.role}>{person.role.replace(/_/g, " ")}</Text>
+            )}
             <View style={styles.days}>
               {days.map((day) => {
                 const b = bookingFor(person.id, day);
@@ -356,6 +376,11 @@ const styles = themedStyles(() =>
     flex: { flex: 1 },
     person: { gap: 2 },
     name: { fontSize: typography.body, fontWeight: "700", color: colors.foreground },
+    offSite: {
+      flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", backgroundColor: colors.warningSoft,
+      borderRadius: radius.sm, paddingHorizontal: spacing.xs, paddingVertical: 2, marginBottom: spacing.xs,
+    },
+    offSiteText: { fontSize: typography.small, color: colors.warningForeground, fontWeight: "600" },
     role: { fontSize: typography.small, color: colors.mutedForeground, textTransform: "capitalize", marginBottom: spacing.xs },
     days: { flexDirection: "row", gap: 4 },
     day: { flex: 1, minHeight: 64, alignItems: "center", justifyContent: "center", gap: 1, borderRadius: radius.md, borderWidth: 1, borderColor: "transparent", paddingVertical: spacing.xs },

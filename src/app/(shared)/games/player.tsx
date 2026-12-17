@@ -91,7 +91,7 @@ export default function GamePlayerScreen() {
         <View style={styles.stack}>
           <Card>
             <Text style={styles.muted}>@{p.username}</Text>
-            <Text style={styles.body}>{p.email}</Text>
+            <Text style={styles.body}>{p.isGuest ? "Guest, no account" : p.email}</Text>
             {p.phone ? <Text style={styles.body}>{p.phone}</Text> : null}
             <Text style={styles.muted}>
               {p.marketingOptIn ? "Wants announcements." : "Has not asked for announcements."}
@@ -157,7 +157,7 @@ export default function GamePlayerScreen() {
                     <Text style={styles.body}>
                       {f.displayName} <Text style={styles.muted}>@{f.username}</Text>
                     </Text>
-                    <Text style={styles.muted}>{f.email}</Text>
+                    <Text style={styles.muted}>{f.isGuest ? "Guest" : f.email}</Text>
                   </Card>
                 </Pressable>
               ))}

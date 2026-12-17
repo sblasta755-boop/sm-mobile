@@ -8,6 +8,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { Screen } from "@/components/Screen";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
+import { PeriodPicker } from "@/components/PeriodPicker";
 import { appAlert } from "@/components/Dialog";
 import {
   getAttendanceTimesheet,
@@ -39,18 +40,13 @@ import {
   timesheetRange,
   type TimesheetReportKind,
 } from "@/domain/timesheetReports";
+import { periodFor } from "@/domain/period";
 import { addDays } from "@/domain/scheduleDates";
 import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 const dayKey = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const MANAGERS = ["org_admin", "operations_manager", "site_manager", "supervisor"];
-/** The same day number one month on, kept inside the month. */
-const shiftMonth = (day: string, by: number) => {
-  const [y, m] = day.split("-").map(Number);
-  return dayKey(new Date(y, m - 1 + by, 1));
-};
-
 /**
  * Timesheet reports from the phone: weekly and monthly timesheets, scheduled against actual hours, and the
  * approval audit. Share a PDF laid out like the management report (with charts and analysis), or a spreadsheet.
@@ -82,9 +78,12 @@ export default function TimesheetReportScreen() {
   const [error, setError] = useState("");
 
   const site = sites.find((s) => s.id === siteId) ?? sites[0];
+  // Effects key on the id: a refresh rebuilds every site object, which would refetch the report.
+  const activeSiteId = site?.id;
   const token = state.accessToken;
   const def = TIMESHEET_REPORTS.find((r) => r.kind === kind)!;
   const usesRange = kind === "variance" || kind === "audit";
+  const unit = kind === "daily" ? "day" : kind === "weekly" ? "week" : "month";
   const range = timesheetRange(kind, date, start, end);
   const span = (Date.parse(range.end) - Date.parse(range.start)) / 864e5;
   const tooLong = span > TIMESHEET_MAX_DAYS - 1;
@@ -92,9 +91,9 @@ export default function TimesheetReportScreen() {
   const needsPlan = kind !== "audit";
 
   useEffect(() => {
-    if (!token || !site) return;
+    if (!token || !activeSiteId) return;
     let cancelled = false;
-    Promise.all([listBookablePeople(token, site.id).catch(() => []), listSiteShifts(token, site.id).catch(() => [])]).then(([p, s]) => {
+    Promise.all([listBookablePeople(token, activeSiteId).catch(() => []), listSiteShifts(token, activeSiteId).catch(() => [])]).then(([p, s]) => {
       if (cancelled) return;
       setPeople(p);
       setShifts(s.map((x) => ({ id: x.id, startTime: x.startTime, endTime: x.endTime })));
@@ -102,23 +101,23 @@ export default function TimesheetReportScreen() {
     return () => {
       cancelled = true;
     };
-  }, [token, site]);
+  }, [token, activeSiteId]);
 
   useEffect(() => {
-    if (!token || !site || tooLong || badRange) return;
+    if (!token || !activeSiteId || tooLong || badRange) return;
     let cancelled = false;
     setLoading(true);
     setError("");
     Promise.all([
-      getAttendanceTimesheet(token, range.start, range.end, site.id),
+      getAttendanceTimesheet(token, range.start, range.end, activeSiteId),
       // Scheduling or leave may be switched off for this organisation: then there is nothing to plan against.
-      needsPlan ? listSiteBookings(token, range.start, range.end, site.id).catch(() => [] as StaffBooking[]) : Promise.resolve([] as StaffBooking[]),
+      needsPlan ? listSiteBookings(token, range.start, range.end, activeSiteId).catch(() => [] as StaffBooking[]) : Promise.resolve([] as StaffBooking[]),
       needsPlan
-        ? listLeaveRequests(token, { siteId: site.id, start: range.start, end: range.end }).catch(() => [] as LeaveRequest[])
+        ? listLeaveRequests(token, { siteId: activeSiteId, start: range.start, end: range.end }).catch(() => [] as LeaveRequest[])
         : Promise.resolve([] as LeaveRequest[]),
       // If this fails the report works the comparison out itself from the days, bookings and leave above.
       kind === "variance"
-        ? getAttendanceVsSchedule(token, range.start, range.end, { siteId: site.id }).catch(() => undefined)
+        ? getAttendanceVsSchedule(token, range.start, range.end, { siteId: activeSiteId }).catch(() => undefined)
         : Promise.resolve(undefined),
     ])
       .then(([sheet, b, l, sc]) => {
@@ -133,7 +132,7 @@ export default function TimesheetReportScreen() {
     return () => {
       cancelled = true;
     };
-  }, [token, site, range.start, range.end, tooLong, badRange, needsPlan, kind]);
+  }, [token, activeSiteId, range.start, range.end, tooLong, badRange, needsPlan, kind]);
 
   const roles = useMemo(() => Object.fromEntries(people.map((p) => [p.id, p.role])), [people]);
   const report = useMemo(
@@ -253,16 +252,23 @@ export default function TimesheetReportScreen() {
 
       <Card style={styles.card}>
         {usesRange ? (
-          <>
-            <Stepper label="From" value={start} onChange={setStart} />
-            <Stepper label="To" value={end} onChange={setEnd} />
-          </>
-        ) : kind === "daily" ? (
-          <Stepper label="Day" value={date} onChange={setDate} step={1} />
-        ) : kind === "weekly" ? (
-          <Stepper label="Week containing" value={date} onChange={setDate} step={7} />
+          <PeriodPicker
+            unit="range"
+            value={{ start, end }}
+            onChange={(p) => {
+              setStart(p.start);
+              setEnd(p.end);
+            }}
+              today={today}
+              maxDays={TIMESHEET_MAX_DAYS}
+          />
         ) : (
-          <Stepper label="Month" value={date} onChange={setDate} monthly />
+          <PeriodPicker
+            unit={unit}
+            value={periodFor(unit, date)}
+            onChange={(p) => setDate(p.start)}
+            today={today}
+          />
         )}
         {report && !usesRange && <Text style={styles.muted}>{report.period}</Text>}
         {badRange && <Text style={styles.warn}>The end date is before the start date.</Text>}
@@ -325,36 +331,6 @@ function Chip({ label, on, onPress }: { label: string; on: boolean; onPress: () 
     <Pressable accessibilityRole="button" accessibilityState={{ selected: on }} onPress={onPress} style={[styles.chip, on && styles.chipOn]}>
       <Text style={[styles.chipText, on && styles.chipTextOn]}>{label}</Text>
     </Pressable>
-  );
-}
-
-function Stepper({
-  label,
-  value,
-  onChange,
-  step = 1,
-  monthly = false,
-}: {
-  label: string;
-  value: string;
-  onChange: (next: string) => void;
-  step?: number;
-  monthly?: boolean;
-}) {
-  const move = (dir: number) => onChange(monthly ? shiftMonth(value, dir) : addDays(value, dir * step));
-  return (
-    <View>
-      <Text style={styles.label}>{label}</Text>
-      <View style={styles.dateRow}>
-        <Pressable accessibilityLabel={`${label}: earlier`} onPress={() => move(-1)} style={styles.step}>
-          <Ionicons name="chevron-back" size={18} color={colors.foreground} />
-        </Pressable>
-        <Text style={styles.dateText}>{monthly ? longDate(value).slice(3) : longDate(value)}</Text>
-        <Pressable accessibilityLabel={`${label}: later`} onPress={() => move(1)} style={styles.step}>
-          <Ionicons name="chevron-forward" size={18} color={colors.foreground} />
-        </Pressable>
-      </View>
-    </View>
   );
 }
 
