@@ -73,6 +73,20 @@ export interface TableAnalytics {
     topItems: { name: string; qty: number; revenue: number; declined: number }[];
     paymentMethods: { key: string; count: number }[];
   } | null;
+  /** Delivery ordering page sales, apart from the dine-in figures; null when a waiter filter is on. */
+  delivery?: {
+    placed: number;
+    accepted: number;
+    declined: number;
+    expired: number;
+    delivered: number;
+    sold: number;
+    items: number;
+    itemsCents: number;
+    feesCents: number;
+    totalCents: number;
+    trend: { date: string; orders: number; totalCents: number }[];
+  } | null;
   moneyVisible: boolean;
 }
 

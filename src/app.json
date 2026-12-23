@@ -18,8 +18,8 @@
       "bundleIdentifier": "za.co.smartclean.mobile",
       "infoPlist": {
         "NSCameraUsageDescription": "Šoma360 uses the camera to scan site and room QR codes and capture required task evidence.",
-        "NSLocationWhenInUseUsageDescription": "Šoma360 captures location only during operational verification such as attendance, scans, and inspections.",
-        "NSLocationAlwaysAndWhenInUseUsageDescription": "Šoma360 uses your location in the background only to tell whether you are at your site, so your hours are counted while you are on site.",
+        "NSLocationWhenInUseUsageDescription": "Šoma360 uses your location for attendance, scans and inspections, and, if you are a delivery rider and allow it, to show the customer where your delivery is while you carry it.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Šoma360 uses your location in the background to tell whether you are at your site, so your hours are counted, and, if you are a delivery rider and allow it, to share where your delivery is with the customer until it is delivered.",
         "UIBackgroundModes": [
           "location"
         ]
@@ -69,7 +69,7 @@
       [
         "expo-location",
         {
-          "locationAlwaysAndWhenInUsePermission": "Šoma360 uses your location, including in the background, only to tell whether you are at your site.",
+          "locationAlwaysAndWhenInUsePermission": "Šoma360 uses your location, including in the background, to tell whether you are at your site and, if you are a delivery rider and allow it, to share where your delivery is until it is delivered.",
           "isAndroidBackgroundLocationEnabled": true,
           "isAndroidForegroundServiceEnabled": true,
           "isIosBackgroundLocationEnabled": true

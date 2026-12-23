@@ -3,6 +3,113 @@
 Own versioning (not the store version in `app.json`): `MAJOR.MINOR.PATCH`. MAJOR = breaking change, MINOR = new feature, PATCH = fix or internal change.
 Newest first. One entry per piece of work.
 
+## 1.74.0 - 2026-12-23
+### Added
+- Phase 4, rider pool screens only (no logic yet): the pool settings card in delivery settings, an "Ask the rider pool" sheet on a waiting job, and a Pool tab for riders with sample offers and a statement, and a multi-step "Join the pool" application (no document upload, no ID number, no bank details). Everything is a preview with sample data and ends in "not available yet", through a stub in `domain/pool.ts`. The customer directory and the platform operator's applications list are web only, like the other customer and platform pages.
+
+## 1.73.0 - 2026-12-23
+### Added
+- Phase 3, payment screens only (no payment logic yet): a Payments tab for managers on Deliveries (collected, tips, refunded, due to you, a searchable list, a Refund sheet with a reason, and the day's reconciliation) and an Online payments card in delivery settings. Everything is a preview with sample data, nothing is charged or saved, and the screens call a stub in `domain/payments.ts` that the real gateway will replace. The customer's pay-now and tip screens are web only, like the other customer pages.
+
+## 1.72.0 - 2026-12-23
+### Added
+- Live location (slice 2e): the consent sheet, sharing while a delivery is on the road with the phone's own indicator and a Stop sharing button, an opt-in to share while available, a Map tab for dispatchers, "Route taken" for managers, the customer map switch in a site's settings and the days a route is kept. The map is a web view, so there is no new native package.
+### Changed
+- The location permission wording in `app.json` now mentions deliveries. This needs a new store build and, for background location, the stores' declarations. The customer's map is web only, like the other customer pages.
+
+## 1.71.0 - 2026-12-23
+### Added
+- Trips (slice 2d): the trip settings in a team site's delivery settings; "These 2 could go on one trip" suggestions for dispatchers with Make this a trip and Not now; a rider's trip card with the stops in order, Up and Down, the cash per stop and Pick up all; "Stop 2 of 3" on the board and a Take off the trip button in a job. The customer's "Stop 2 of 3" line is web only, as the customer pages are.
+
+## 1.70.0 - 2026-12-23
+### Added
+- Delivery offers (slice 2c): "How jobs are given out" in a team site's delivery settings; riders get a job offer card with a live countdown, Accept and Decline (locked while saving), and an "I am available for jobs" switch; a waiting job on the board says who it is offered to; the job sheet lists each offer and has Offer again. A delivery notification now opens the Deliveries screen.
+
+## 1.69.0 - 2026-12-23
+### Added
+- A Feedback tab on Deliveries for dispatchers and managers (delivery ratings and reports, slice 2b): reports waiting for an answer with search, an Answer sheet (what was done, who was responsible), Reopen, 30 day averages with counts, riders worth a conversation, and recent ratings with comments. Buttons lock while the server answers.
+- A rider's earnings card shows their own average once they have 5 ratings, and never a comment.
+- The customer's rating and report pages are web only, like the ordering page, so the native app has no customer screens for this.
+
+## 1.68.0 - 2026-12-22
+### Changed
+- The event Timeline step is grouped into Setup, Event and Pack-down, with a summary of when the workspace opens and closes, or the problem with the times.
+
+## 1.67.0 - 2026-12-22
+### Added
+- Delivery settings show which kind of distance people are getting: "Using road distances", or "Distances are estimates" (with a note when the routing server did not answer recently).
+- A distance that was worked out in a straight line is now marked "(estimated)" on the New delivery sheet.
+
+## 1.66.0 - 2026-12-22
+### Added
+- Delivery settings, Special days step: add a date with delivering or not, other hours, and where you will be that day (search or use the phone's location). A searchable list, remove any.
+- The Deliveries screen shows a "today" line when the day is special.
+
+## 1.65.0 - 2026-12-22
+### Added
+- Delivery settings, Online orders step: "Send delivery orders to the kitchen", disabled with a reason until table service is on. Accepted orders show on the kitchen and bar screen tagged Delivery with a ready-by time.
+- Before "Picked up", a confirm if the kitchen has not marked the order ready, or if an owner who cooks still has orders waiting. It never blocks.
+- Table analytics: a Delivery section, kept apart from the table figures.
+
+## 1.64.0 - 2026-12-22
+### Added
+- Deliveries, Riders tab for managers: add a temporary rider (who, how long, paid per trip) with the QR they scan and the approval in the same sheet; extend or end their access; a searchable list with what each is owed.
+- Settle up: trips, what is owed to each rider and the cash they should hand in; record the cash handed in with a note and see any difference. Past settlements are searchable.
+- Delivery settings: a Rider pay step (flat or by distance).
+- Riders on per-trip pay see an earnings card on My jobs.
+### Changed
+- Moving a job to another rider, or taking it off a rider, asks why; the reason is kept in the job's log.
+
+## 1.63.0 - 2026-12-22
+### Added
+- Deliveries: a banner while the owner is out on a delivery, with when they should be back and an "I am back" button.
+- Delivery settings, "Who delivers" step (self-delivery): pause or hold orders while out, and "Someone is always here while I am out".
+
+## 1.62.0 - 2026-12-22
+### Added
+- Deliveries: an Orders tab for orders customers place on the ordering page. Accept with a preparation time or decline with a reason, with a countdown, search, and cancel before pickup.
+- Delivery settings: an Online orders step (switch, minutes to answer, ways to pay, and a share button for the ordering link).
+- Not on the phone: the customer ordering page (a web page, like the client portal) and the menu item delivery fields (the phone app does not edit menus).
+
+## 1.61.0 - 2026-12-22
+### Added
+- Delivery settings gain a "Who delivers" step: a dispatcher gives orders to riders, or you deliver yourself and orders go straight to the driver. Also how many deliveries one person carries at once and whether the customer is told "your rider" or the owner by name.
+- Settings: "Managers who also deliver", a searchable list where an administrator lets an owner or manager take deliveries on their own account.
+- Deliveries screen: an "I am delivering now" switch for those people.
+- A rider cannot pick up a second delivery while one is on the road, unless the site allows more.
+
+## 1.60.0 - 2026-12-22
+### Added
+- New delivery: search for the address (or use the phone's location), pick the match, and see the distance and time from the site. It warns when the address is outside the delivery area and asks before creating it, and prices a delivery by distance when the site uses distance fees. There is no map on the phone yet, so the pin is shown as coordinates with an Open in Maps button to check it.
+- New delivery: find a client's saved address by name, phone or place and fill the delivery in from it.
+- The client's own saved addresses are managed in the web client portal; the native app has no client portal.
+
+## 1.59.0 - 2026-12-22
+### Added
+- Delivery settings now say where, when and for how much each site delivers: on or off, hours for each day, the delivery area (a centre and how many km), a flat fee or fees by distance, free delivery over a total, a minimum order and a preparation time. It is five short steps, and a site delivers only once you switch it on.
+### Changed
+- New delivery fills in the fee from the site's rule where it can (a flat fee), and says so. You can still change it.
+
+## 1.58.0 - 2026-12-22
+### Added
+- Deliveries: a new screen for moving something from a pickup to a customer with a rider. Managers and supervisors get a board with search and filters, a three-step New delivery form, and a detail sheet with the customer code, the rider picker, a share link for the customer and the log of every step.
+- Riders get a Deliveries tab in place of Actions, with their own jobs and one big button for the next step (picked up, arrived, delivered). Delivered asks for the customer's code or a camera photo, the cash collected and any tip. A rider can decline a job or say why it could not be delivered. The list refreshes by itself.
+- Settings tab: how delivery is proved (code, photo or either), whether cash is collected at the door, and which staff roles ride.
+- Rider is a new staff role, and Deliveries is among the shortcuts on the rider's home, the supervisor's Today and the manager's Overview once the module is switched on.
+
+## 1.57.0 - 2026-12-22
+### Added
+- Clients screen shows a summary above the list: clients, new this week, returning, active, lapsed, visits, games, marketing and spend.
+
+## 1.56.0 - 2026-12-22
+### Added
+- The app reads what the signed-in person may change in the menu (`useMenuAccess`), ready for any menu screen. Owners choose it on the web app; the native app has no menu editor or access admin screen yet, as with stock access.
+
+## 1.55.0 - 2026-12-21
+### Changed
+- Leaderboard is now a tab beside Tasks, People and Issues on the manager Overview, showing this week's top five and a link to the full board. The separate button only shows when that card is hidden or on the Custom home.
+- Supervisors have Leaderboard among their shortcuts on Today.
+
 ## 1.54.1 - 2026-12-16
 ### Changed
 - Attendance register: role headings are bold and shaded in the Excel file too, with the same stronger blue in the printout and PDF. CSV files cannot hold colour.

@@ -16,6 +16,7 @@ export type HomeTileKey =
   | "verification"
   | "labels"
   | "car-wash"
+  | "delivery"
   | "events"
   | "progress"
   | "games";
@@ -60,6 +61,8 @@ export interface HomeTileInput {
   labels?: boolean;
   /** The Car wash module is on and this person runs it. */
   carWash?: boolean;
+  /** The Delivery module is on and this person rides. */
+  delivery?: boolean;
   /** The Events module is on. */
   events?: boolean;
   /** Gamification is on for this person. */
@@ -187,6 +190,15 @@ export function homeTiles(input: HomeTileInput): HomeTile[] {
       icon: "car-outline",
       action: { kind: "route", path: "/car-wash" },
       hint: "Jobs and payment",
+    });
+  }
+  if (input.delivery) {
+    tiles.push({
+      key: "delivery",
+      label: "Deliveries",
+      icon: "bicycle-outline",
+      action: { kind: "route", path: "/delivery" },
+      hint: "Your jobs",
     });
   }
   if (input.events) {

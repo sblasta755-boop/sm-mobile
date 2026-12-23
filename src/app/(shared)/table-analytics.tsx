@@ -293,6 +293,22 @@ export default function TableAnalyticsScreen() {
             ))}
           </Section>
 
+          {data.delivery && data.delivery.placed > 0 ? (
+            <Section title="Delivery" hint="Orders from the delivery ordering page. Kept apart from the table figures above.">
+              <View style={styles.grid}>
+                <Stat label="Orders taken" value={String(data.delivery.sold)} />
+                <Stat label="Declined or missed" value={String(data.delivery.declined + data.delivery.expired)} />
+                <Stat label="Items sold" value={String(data.delivery.items)} />
+                <Stat label="Delivered" value={String(data.delivery.delivered)} />
+              </View>
+              {data.moneyVisible ? (
+                <Text style={styles.listDetail}>
+                  {`Items ${moneyText(data.delivery.itemsCents, "ZAR")}, delivery fees ${moneyText(data.delivery.feesCents, "ZAR")}, orders total ${moneyText(data.delivery.totalCents, "ZAR")}.`}
+                </Text>
+              ) : null}
+            </Section>
+          ) : null}
+
           {data.menu ? (
             <>
               <Section

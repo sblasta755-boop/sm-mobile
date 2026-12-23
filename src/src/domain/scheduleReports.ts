@@ -2,6 +2,7 @@ import type { LeaveRequest, StaffBooking } from "@/api/client";
 import { longDate } from "./managementReport";
 import { leaveAnalysis, rosterAnalysis } from "./scheduleAnalysis";
 import { flattenDoc, type ReportDoc, type ReportGroup } from "./reportDoc";
+import { addDays, weekStart, monthRange, weekday, hoursBetween } from "./scheduleDates";
 
 export type ScheduleReportKind =
   | "daily"
@@ -59,7 +60,6 @@ export interface ScheduleReport extends ReportDoc {
 }
 
 export { addDays, weekStart, monthRange, weekday, hoursBetween, minutes } from "./scheduleDates";
-import { addDays, weekStart, monthRange, weekday, hoursBetween } from "./scheduleDates";
 
 const dayLabel = (day: string) => `${weekday(day)} ${longDate(day)}`;
 

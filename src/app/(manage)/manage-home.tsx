@@ -324,7 +324,7 @@ export default function ManageHome() {
   return (
     <Screen title="Overview">
       <PrepLink />
-      <LeaderboardLink />
+      {cards.some((c) => c.id === "summary" && c.visible) ? null : <LeaderboardLink />}
       {home.canCustomise ? (
         home.locked ? (
           <View style={[styles.chip, styles.chipLocked]}>

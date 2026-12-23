@@ -13,7 +13,6 @@ import { Button } from "@/components/Button";
 import { useMyProgress } from "@/components/ProgressCard";
 import { useUpcomingBooking } from "@/components/UpcomingBookingCard";
 import { PrepLink } from "@/components/PrepLink";
-import { LeaderboardLink } from "@/components/LeaderboardLink";
 import { TodayCard } from "@/components/TodayCard";
 import { useLeaveOn } from "@/features/leave";
 import { useNoticeboardOn, useNoticesUnread } from "@/features/noticeboard";
@@ -56,6 +55,7 @@ export default function SuperviseHome() {
   const wayfindingOn = useHasModule("wayfinding");
   const labelsOn = useHasModule("labels");
   const carWashOn = useModules().has("car_wash");
+  const deliveryOn = useModules().has("delivery");
   const hasAttendance = useHasModule("attendance");
   const canScanClock = useHasCapability("qr_attendance");
   const hasQr = useHasCapability("qr_codes");
@@ -117,6 +117,7 @@ export default function SuperviseHome() {
   const noticeboardOn = useNoticeboardOn();
   const eventsOn = useEventsOn();
   const gamesOn = useGamesOn();
+  const gamificationOn = useHasModule("gamification");
   const noticesUnread = useNoticesUnread(noticeboardOn);
   const maintenanceOn = useMaintenanceOn();
   const nextBooking = useUpcomingBooking();
@@ -126,7 +127,6 @@ export default function SuperviseHome() {
   return (
     <Screen title="Today">
       <PrepLink />
-      <LeaderboardLink />
       <TodayCard showTasks={false} next={nextBooking} progress={progress} />
       <OnboardingShortcuts />
       {!noSites && hasAttendance && canScanClock && hasQr && (
@@ -222,6 +222,9 @@ export default function SuperviseHome() {
           ...(progress
             ? [{ key: "progress", label: "My progress", icon: <Ionicons name="trophy-outline" size={20} color={colors.primary} />, onPress: () => router.push("/progress" as never) }]
             : []),
+          ...(gamificationOn
+            ? [{ key: "leaderboard", label: "Leaderboard", icon: <Ionicons name="trophy-outline" size={20} color={colors.primary} />, onPress: () => router.push("/leaderboard" as never) }]
+            : []),
           ...(gamesOn
             ? [{ key: "games", label: "Games", icon: <Ionicons name="trophy-outline" size={20} color={colors.primary} />, onPress: () => router.push("/games" as never) }]
             : []),
@@ -242,6 +245,9 @@ export default function SuperviseHome() {
             : []),
           ...(carWashOn
             ? [{ key: "car-wash", label: "Car wash", icon: <Ionicons name="car-outline" size={20} color={colors.primary} />, onPress: () => router.push("/car-wash" as never) }]
+            : []),
+          ...(deliveryOn
+            ? [{ key: "delivery", label: "Deliveries", icon: <Ionicons name="bicycle-outline" size={20} color={colors.primary} />, onPress: () => router.push("/delivery" as never) }]
             : []),
           ...(canOpenStock
             ? [{ key: "stock", label: "Stock", icon: <Ionicons name="cube-outline" size={20} color={colors.primary} />, onPress: () => router.push("/stock" as never) }]

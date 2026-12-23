@@ -89,10 +89,15 @@ export default function PrepScreen() {
         <Card key={ticket.id} style={styles.ticket}>
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.title}>{ticket.tableName}</Text>
+              <Text style={styles.title}>
+                {ticket.tableName}
+                {ticket.kind === "delivery" ? "  (Delivery)" : ""}
+              </Text>
               <Text style={styles.hint}>
-                Order {ticket.orderNumber} · {ticket.stationName}
+                {ticket.kind === "delivery" ? "" : `Order ${ticket.orderNumber} · `}
+                {ticket.stationName}
                 {ticket.waiterName ? ` · ${ticket.waiterName}` : ""}
+                {ticket.readyBy ? ` · ready by ${new Date(ticket.readyBy).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}
               </Text>
             </View>
             <Text style={styles.age}>{waitingFor(ticket.sentAt)}</Text>

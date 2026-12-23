@@ -28,6 +28,7 @@ export function useManagerOverviewData() {
   const wayfindingOn = useHasModule("wayfinding");
   const labelsOn = useHasModule("labels");
   const carWashOn = useModules().has("car_wash");
+  const deliveryOn = useModules().has("delivery");
   const layoutOn = useHasModule("site_layout");
   // Opt-in module: only once bootstrap says it is on (useHasModule would fail open). Any role may verify an order.
   const verificationOn = useModules().has("verification");
@@ -76,6 +77,7 @@ export function useManagerOverviewData() {
     ...(canOpenStock ? [{ key: "stock", label: "Stock", icon: "cube-outline" as Glyph, to: "/stock" }] : []),
     ...(labelsOn ? [{ key: "labels", label: "Print labels", icon: "pricetag-outline" as Glyph, to: "/labels" }] : []),
     ...(carWashOn ? [{ key: "car-wash", label: "Car wash", icon: "car-outline" as Glyph, to: "/car-wash" }] : []),
+    ...(deliveryOn ? [{ key: "delivery", label: "Deliveries", icon: "bicycle-outline" as Glyph, to: "/delivery" }] : []),
     ...(wayfindingOn
       ? [
           { key: "signs", label: "Wayfinding signs", icon: "compass-outline" as Glyph, to: "/install-beacon" },

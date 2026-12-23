@@ -95,6 +95,7 @@ export default function HomeScreen() {
   const verificationOn = useModules().has("verification");
   const labelsOn = useModules().has("labels");
   const carWashOn = useModules().has("car_wash") && !!staffRole?.features.carWash;
+  const deliveryOn = useModules().has("delivery") && !!staffRole?.features.delivery;
   const maintenancePayments = useMaintenancePayments();
   const nextBooking = useUpcomingBooking();
   const progress = useMyProgress();
@@ -414,6 +415,7 @@ export default function HomeScreen() {
           verification: verificationOn,
           labels: labelsOn,
           carWash: carWashOn,
+          delivery: deliveryOn,
           events: eventsOn,
           maintenancePayments,
           progress: !!progress,

@@ -84,6 +84,8 @@ const TABLE_SERVICE_FEATURES = { tables: true, actionsTab: false, ratings: true,
 
 const CAR_WASH_FEATURES = { tables: false, actionsTab: true, ratings: true, reports: false, carWash: true };
 
+const DELIVERY_FEATURES = { tables: false, actionsTab: true, ratings: false, reports: false, delivery: true };
+
 const BUILTIN_STAFF_ROLES: Record<string, StaffRole> = {
   car_washer: {
     key: "car_washer",
@@ -91,6 +93,13 @@ const BUILTIN_STAFF_ROLES: Record<string, StaffRole> = {
     pluralLabel: "Car washers",
     template: "car_wash",
     features: CAR_WASH_FEATURES,
+  },
+  rider: {
+    key: "rider",
+    label: "Rider",
+    pluralLabel: "Riders",
+    template: "delivery",
+    features: DELIVERY_FEATURES,
   },
   cleaner: { key: "cleaner", label: "Cleaner", pluralLabel: "Cleaners", template: "standard", features: STANDARD_FEATURES },
   waiter: {

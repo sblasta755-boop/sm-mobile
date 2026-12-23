@@ -137,13 +137,29 @@ export default function EventNewScreen() {
           blocked: timeline,
           content: (
             <>
-              <Text style={styles.muted}>{FIELD_HELP.timeline}</Text>
-              <Text style={styles.muted}>{FIELD_HELP.timezone}</Text>
               <SelectField label="Time zone" value={form.timezone} options={COMMON_ZONES} onChange={(timezone) => patch({ timezone })} searchable />
-              {field("Build starts (optional)", form.buildStart, (buildStart) => patch({ buildStart }), { autoCapitalize: "none", placeholder: "2027-03-01 08:00", keyboardType: "numbers-and-punctuation" }, FIELD_HELP.buildStart)}
-              {field("Doors open", form.liveStart, (liveStart) => patch({ liveStart }), { autoCapitalize: "none", placeholder: "2027-03-03 10:00", keyboardType: "numbers-and-punctuation" }, FIELD_HELP.liveStart)}
-              {field("Doors close", form.liveEnd, (liveEnd) => patch({ liveEnd }), { autoCapitalize: "none", placeholder: "2027-03-04 22:00", keyboardType: "numbers-and-punctuation" }, FIELD_HELP.liveEnd)}
-              {field("Teardown ends (optional)", form.teardownEnd, (teardownEnd) => patch({ teardownEnd }), { autoCapitalize: "none", placeholder: "2027-03-05 18:00", keyboardType: "numbers-and-punctuation" }, FIELD_HELP.teardownEnd)}
+              <Text style={styles.muted}>{FIELD_HELP.timezone}</Text>
+              <View style={styles.phase}>
+                <Text style={styles.phaseTitle}>Setup <Text style={styles.muted}>(optional)</Text></Text>
+                <Text style={styles.muted}>{FIELD_HELP.buildStart}</Text>
+                {field("Build starts", form.buildStart, (buildStart) => patch({ buildStart }), { autoCapitalize: "none", placeholder: "2027-03-01 08:00", keyboardType: "numbers-and-punctuation" })}
+              </View>
+              <View style={styles.phase}>
+                <Text style={styles.phaseTitle}>Event <Text style={styles.muted}>(guests in)</Text></Text>
+                <Text style={styles.muted}>{FIELD_HELP.timeline.split(". ")[1]}</Text>
+                {field("Doors open", form.liveStart, (liveStart) => patch({ liveStart }), { autoCapitalize: "none", placeholder: "2027-03-03 10:00", keyboardType: "numbers-and-punctuation" })}
+                {field("Doors close", form.liveEnd, (liveEnd) => patch({ liveEnd }), { autoCapitalize: "none", placeholder: "2027-03-04 22:00", keyboardType: "numbers-and-punctuation" })}
+              </View>
+              <View style={styles.phase}>
+                <Text style={styles.phaseTitle}>Pack-down <Text style={styles.muted}>(optional)</Text></Text>
+                <Text style={styles.muted}>{FIELD_HELP.teardownEnd}</Text>
+                {field("Teardown ends", form.teardownEnd, (teardownEnd) => patch({ teardownEnd }), { autoCapitalize: "none", placeholder: "2027-03-05 18:00", keyboardType: "numbers-and-punctuation" })}
+              </View>
+              <Text style={timeline && form.liveStart && form.liveEnd ? styles.problem : styles.muted}>
+                {timeline && form.liveStart && form.liveEnd
+                  ? timeline
+                  : `Workspace opens ${form.buildStart || form.liveStart || "once the times are set"} and closes ${form.teardownEnd || form.liveEnd || "once the times are set"}.`}
+              </Text>
             </>
           ),
         },
@@ -211,6 +227,9 @@ const styles = themedStyles(() =>
     field: { gap: 6 },
     label: { fontSize: typography.small, fontWeight: "700", color: colors.foreground },
     muted: { fontSize: typography.small, color: colors.mutedForeground },
+    phase: { gap: 8, borderLeftWidth: 2, borderLeftColor: colors.primary, paddingLeft: 12 },
+    phaseTitle: { fontSize: typography.body, fontWeight: "600", color: colors.foreground },
+    problem: { fontSize: typography.small, color: colors.destructive },
     input: { borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, paddingHorizontal: spacing.md, paddingVertical: 10, fontSize: typography.body, color: colors.foreground, backgroundColor: colors.card },
     multiline: { minHeight: 90, textAlignVertical: "top" },
     list: { gap: 2, maxHeight: 280 },

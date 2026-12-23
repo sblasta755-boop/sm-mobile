@@ -25,6 +25,8 @@ export interface StaffRoleFeatures {
   reports: boolean;
   /** On the car wash template only; a missing key means off. */
   carWash?: boolean;
+  /** On the rider template only; a missing key means off. */
+  delivery?: boolean;
 }
 
 /** A field-staff role definition, from bootstrap.staffRoles. */
@@ -972,6 +974,16 @@ export interface StockAccess {
   invoiceScan?: boolean;
 }
 
+/** The parts of the built-in menu a person may change. */
+export type MenuGrantKey = "items" | "categories" | "availability" | "comments" | "settings";
+
+/** What the signed-in person may change in the menu (GET /table-service/menu/access). */
+export interface MenuAccess {
+  grants: Record<MenuGrantKey, boolean>;
+  /** Administrators and operations managers hold every grant by role. */
+  owner: boolean;
+}
+
 export const STOCK_WASTE_REASONS = ["Damaged", "Expired", "Spilled", "Lost", "Contaminated", "Other"] as const;
 
 export interface Asset {
@@ -1151,6 +1163,10 @@ export interface TableOrder {
 /** One station's share of a confirmed order. */
 export interface PrepTicket {
   id: string;
+  /** A table order's ticket, or a delivery order sent to the kitchen (the table service link). */
+  kind?: "table" | "delivery";
+  /** Delivery tickets: when the kitchen promised to be done. */
+  readyBy?: string | null;
   stationId: string;
   stationName: string;
   siteName: string;

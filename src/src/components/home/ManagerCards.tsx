@@ -1,7 +1,11 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { router } from "expo-router";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
+import { getLeaderboard, type Leaderboard } from "@/api/client";
+import { EVERYONE, boardView } from "@/domain/gamification";
+import { useHasModule } from "@/features/modules";
+import { useSmartClean } from "@/features/store";
 import { hoursText } from "@/domain/workingHours";
 import { BarRows, PillSelector, StackedBar } from "@/components/PlatformHomeKit";
 import { tourTargetRef } from "@/features/tour";
@@ -14,7 +18,7 @@ import { colors, radius, spacing, typography, themedStyles, useThemeVersion } fr
  * unchanged. Each decides for itself whether it has anything to show; the layout only orders and hides.
  */
 
-type View3 = "tasks" | "people" | "issues";
+type SummaryView = "tasks" | "people" | "issues" | "leaderboard";
 
 /** "45m late", "3h late", "2d late". */
 function lateness(iso: string, now = Date.now()): string {
@@ -50,10 +54,11 @@ export function NoSitesWarning() {
   );
 }
 
-/** The pill selector over one big card: Tasks, People or Issues. The choice is local to this card. */
+/** The pill selector over one big card: Tasks, People, Issues or Leaderboard. The choice is local to this card. */
 export function SummaryCard({ data }: { data: ManagerOverviewData }) {
   useThemeVersion();
-  const [view, setView] = useState<View3>("tasks");
+  const [view, setView] = useState<SummaryView>("tasks");
+  const gamificationOn = useHasModule("gamification");
   const { mySites, openTasks, overdue, onShift, onShiftBySite, openIncidents, openActions } = data;
   const total = openTasks.length;
   return (
@@ -65,6 +70,7 @@ export function SummaryCard({ data }: { data: ManagerOverviewData }) {
           { value: "tasks", label: "Tasks", icon: "list-outline" },
           { value: "people", label: "People", icon: "people-outline" },
           { value: "issues", label: "Issues", icon: "warning-outline" },
+          ...(gamificationOn ? [{ value: "leaderboard" as const, label: "Leaderboard", icon: "trophy-outline" as const }] : []),
         ]}
       />
 
@@ -100,6 +106,8 @@ export function SummaryCard({ data }: { data: ManagerOverviewData }) {
               </View>
             ) : null}
           </>
+        ) : view === "leaderboard" ? (
+          <LeaderboardSummary site={mySites[0]} />
         ) : (
           <>
             <Label icon="warning-outline" text="Open issues" />
@@ -118,6 +126,66 @@ export function SummaryCard({ data }: { data: ManagerOverviewData }) {
           </>
         )}
       </View>
+    </>
+  );
+}
+
+/** This week's top five at one site; the full screen has the other sites, roles and the month. */
+function LeaderboardSummary({ site }: { site?: { id: string; name: string } }) {
+  const { state } = useSmartClean();
+  const token = state.accessToken;
+  const offline = state.connectivity === "offline";
+  const siteId = site?.id;
+  const [board, setBoard] = useState<Leaderboard | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (!token || !siteId || offline) return;
+    let live = true;
+    setFailed(false);
+    getLeaderboard(token, siteId, "week")
+      .then((result) => live && setBoard(result))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [token, siteId, offline]);
+
+  const top = board?.enabled ? boardView(board.entries, EVERYONE).slice(0, 5) : [];
+  const message = !site
+    ? "You have no site to show."
+    : offline
+      ? "The leaderboard needs a connection to load."
+      : failed
+        ? "Could not load the leaderboard."
+        : board && !board.enabled
+          ? `Gamification is switched off for ${board.siteName}.`
+          : board && top.length === 0
+            ? "No one at this site takes part yet."
+            : null;
+
+  return (
+    <>
+      <Label icon="trophy-outline" text={site ? `This week at ${site.name}` : "This week"} />
+      {message ? (
+        <Text style={[styles.sub, { marginTop: spacing.md }]}>{message}</Text>
+      ) : !board ? (
+        <ActivityIndicator color={colors.primary} style={{ marginTop: spacing.md }} />
+      ) : (
+        top.map((entry) => (
+          <View key={entry.userId} style={styles.rankRow}>
+            <Text style={styles.rank}>{entry.rank ?? "-"}</Text>
+            <Text style={styles.rankName} numberOfLines={1}>
+              {entry.name}
+            </Text>
+            <Text style={styles.sub}>{entry.everyoneScore}/100</Text>
+          </View>
+        ))
+      )}
+      <Pressable accessibilityRole="button" onPress={() => router.push("/leaderboard" as never)} style={styles.more}>
+        <Text style={styles.moreText}>View full leaderboard</Text>
+        <Ionicons name="chevron-forward" size={16} color={colors.primary} />
+      </Pressable>
     </>
   );
 }
@@ -314,6 +382,11 @@ export function AddMemberCard({ data }: { data: ManagerOverviewData }) {
 
 const styles = themedStyles(() =>
   StyleSheet.create({
+    rankRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, marginTop: spacing.md },
+    rank: { width: 20, fontSize: typography.body, fontWeight: "800", color: colors.foreground },
+    rankName: { flex: 1, minWidth: 0, fontSize: typography.body, color: colors.foreground },
+    more: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.xs, marginTop: spacing.lg },
+    moreText: { fontSize: typography.small, fontWeight: "700", color: colors.primary },
     card: {
       backgroundColor: colors.card,
       borderRadius: radius.xl + 6,

@@ -12,6 +12,17 @@ import {
   type CachedLayout,
 } from "./homeLayout";
 
+import {
+  CUSTOM_CARDS,
+  defaultCustom,
+  isDefaultCustom,
+  mergeStored,
+  patchCustomCard,
+  resolveActiveHome,
+  resolveCustom,
+  setCardVisible,
+} from "./homeLayout";
+
 const ids = (cards: { id: string }[]) => cards.map((c) => c.id);
 const stored = (cards: unknown[]) => ({ version: 1, classic: { cards } });
 const cached = (over: Partial<CachedLayout> = {}): CachedLayout => ({
@@ -134,17 +145,6 @@ describe("the device's copy", () => {
     expect(reconcile(cached(), null).action).toBe("keep");
   });
 });
-
-import {
-  CUSTOM_CARDS,
-  defaultCustom,
-  isDefaultCustom,
-  mergeStored,
-  patchCustomCard,
-  resolveActiveHome,
-  resolveCustom,
-  setCardVisible,
-} from "./homeLayout";
 
 describe("the Custom home", () => {
   test("defaults to an operations-focused home, with the task cards waiting to be added", () => {

@@ -36,6 +36,11 @@ export default function AppTabsLayout() {
     !!staffRole?.features.carWash &&
     !staffRole.features.tables &&
     !!state.subscription?.modules?.includes("car_wash");
+  // A rider gets a Deliveries tab in place of Actions, the same way.
+  const isRider =
+    !!staffRole?.features.delivery &&
+    !staffRole.features.tables &&
+    !!state.subscription?.modules?.includes("delivery");
   const isWaiter = !!staffRole?.features.tables && !!state.tenant?.tableServiceEnabled;
 
   if (state.sessionRestored && !currentUser) {
@@ -104,6 +109,14 @@ export default function AppTabsLayout() {
         }}
       />
       <Tabs.Screen
+        name="delivery"
+        options={{
+          title: "Deliveries",
+          tabBarIcon: ({ color, size }) => <Ionicons name="bicycle" color={color} size={size} />,
+          ...(isRider ? {} : { href: null }),
+        }}
+      />
+      <Tabs.Screen
         name="tables/index"
         options={{
           title: "Tables",
@@ -135,7 +148,7 @@ export default function AppTabsLayout() {
           // taps into one from Home - only the tab itself disappears.
           // Spread rather than `href: undefined`, which is not reliably
           // equivalent to omitting the prop.
-          ...(hasCorrectiveActions && staffRole?.features.actionsTab !== false && !isCarWasher ? {} : { href: null }),
+          ...(hasCorrectiveActions && staffRole?.features.actionsTab !== false && !isCarWasher && !isRider ? {} : { href: null }),
         }}
       />
       <Tabs.Screen

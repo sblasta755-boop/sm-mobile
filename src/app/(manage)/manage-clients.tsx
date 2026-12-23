@@ -7,7 +7,8 @@ import { Button } from "@/components/Button";
 import { StatusBadge } from "@/components/StatusBadge";
 import { appAlert } from "@/components/Dialog";
 import { useSmartClean } from "@/features/store";
-import { fetchClientsCsv, listClients, type ClientRow } from "@/api/client";
+import { fetchClientsCsv, getClientStats, listClients, type ClientRow, type ClientStats } from "@/api/client";
+import { summaryLines } from "@/domain/clientStats";
 import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
 const PAGE = 30;
@@ -29,6 +30,7 @@ export default function ManageClients() {
   const [clients, setClients] = useState<ClientRow[] | null>(null);
   const [total, setTotal] = useState(0);
   const [marketingTotal, setMarketingTotal] = useState(0);
+  const [stats, setStats] = useState<ClientStats | null>(null);
 
   // The search runs on the server (there can be thousands of clients), after a short pause in typing.
   useEffect(() => {
@@ -56,6 +58,18 @@ export default function ManageClients() {
     void load(false, 0);
   }, [load]);
 
+  // The figures are a bonus above the list: if they cannot load, the list still works.
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    getClientStats(token)
+      .then((s) => !cancelled && setStats(s))
+      .catch(() => !cancelled && setStats(null));
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
   // Returns the promise so the button stays busy (and a second tap does nothing) until the file is ready.
   async function shareCsv() {
     if (!token) return;
@@ -69,6 +83,16 @@ export default function ManageClients() {
 
   return (
     <Screen title="Clients" backTo="/manage-profile">
+      {stats && stats.growth.total > 0 && (
+        <Card style={styles.stats}>
+          {summaryLines(stats).map((line) => (
+            <View key={line.label} style={styles.statRow}>
+              <Text style={styles.muted}>{line.label}</Text>
+              <Text style={styles.name}>{line.value}</Text>
+            </View>
+          ))}
+        </Card>
+      )}
       <Text style={styles.muted}>
         {total} shown, {marketingTotal} agreed to marketing.
       </Text>
@@ -158,6 +182,8 @@ const styles = themedStyles(() =>
     switchRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginBottom: spacing.sm },
     switchLabel: { fontSize: typography.body, color: colors.foreground },
     actions: { gap: spacing.sm, marginBottom: spacing.md },
+    stats: { marginBottom: spacing.md, gap: spacing.xs },
+    statRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
     row: { marginBottom: spacing.sm, gap: 2 },
     name: { fontSize: typography.body, fontWeight: "600", color: colors.foreground },
     badges: { flexDirection: "row", flexWrap: "wrap", gap: spacing.xs, marginTop: spacing.xs },

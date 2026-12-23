@@ -18,6 +18,7 @@ import type { TableSplitRequestRecord ,
   SiteFloorPlanImage,
   StaffRole,
   StockAccess,
+  MenuAccess,
   StockConversion,
   StockCountHelper,
   StockCountSession,
@@ -76,6 +77,39 @@ import type {
   CarWashTemplate,
   PayMethod,
 } from "@/domain/carWash";
+import type {
+  Delivery,
+  DeliveryConfig,
+  DeliveryInput,
+  DeliveryList,
+  DeliveryMe,
+  AddressHit,
+  DeliveryQuote,
+  SavedAddressHit,
+  DeliveryManager,
+  Earnings,
+  RiderOnMap,
+  Trail,
+  MapConfig,
+  RunSuggestion,
+  Trip,
+  JobOffer,
+  RiderOffer,
+  FeedbackIssue,
+  FeedbackSummary,
+  StaffIssue,
+  StaffRating,
+  PickupCheck,
+  SettleRow,
+  Settlement,
+  TempRider,
+  DeliveryRider,
+  SiteOut,
+  StaffOrder,
+  DeliveryRoles,
+  DeliveryStatusInput,
+  SiteDeliverySettings,
+} from "@/domain/delivery";
 import { formatTime } from "@/services/formatDateTime";
 
 const extraUrl =
@@ -2673,6 +2707,27 @@ export function listClients(
   );
 }
 
+/** The Clients figures (GET /clients/stats). Money is in minor units (cents). */
+export interface ClientStats {
+  currency: string;
+  growth: {
+    total: number;
+    newThisWeek: number;
+    newThisMonth: number;
+    neverVisited: number;
+    returning: number;
+    active: number;
+    lapsed: number;
+    lapsedAfterDays: number;
+  };
+  engagement: { visits: number; averageVisits: number; gamesEntered: number; playingClients: number };
+  marketing: { optedIn: number; optInRate: number; emailVerified: number; emailVerifiedRate: number; blocked: number };
+  spend: { totalMinor: number; spendingClients: number; averagePerClientMinor: number; averagePerVisitMinor: number };
+  bySite: { siteId: string; siteName: string; visits: number }[];
+}
+
+export const getClientStats = (accessToken: string) => request<ClientStats>("/clients/stats", {}, accessToken);
+
 /** The client list as CSV text, to hand to the system share sheet. */
 export async function fetchClientsCsv(
   accessToken: string,
@@ -2929,6 +2984,10 @@ const stockRequest = <T>(
 
 export const getStockAccess = (accessToken: string) =>
   stockRequest<StockAccess>(accessToken, "/access");
+
+// What the caller may change in the built-in menu (who may is chosen by owners on the web app).
+export const getMenuAccess = (accessToken: string) =>
+  request<MenuAccess>("/table-service/menu/access", {}, accessToken);
 
 export const listStockLocations = (accessToken: string, siteId: string) =>
   stockRequest<StockLocation[]>(
@@ -5998,3 +6057,235 @@ export const decideCarWashExtra = (token: string, jobId: string, addonId: string
 
 export const getCarWashJob = (token: string, id: string) =>
   request<CarWashJobDetail>(`/car-wash/jobs/${encodeURIComponent(id)}`, {}, token);
+
+
+// ---- Delivery ----
+export const getDeliveryMe = (token: string) => request<DeliveryMe>("/delivery/me", {}, token);
+
+export const getDeliveryRoles = (token: string) => request<DeliveryRoles>("/delivery/roles", {}, token);
+
+export const updateDeliveryRoles = (token: string, roles: string[] | null) =>
+  request<DeliveryRoles>("/delivery/roles", { method: "PUT", body: JSON.stringify({ roles }) }, token);
+
+export const updateDeliveryConfig = (token: string, config: Partial<DeliveryConfig>) =>
+  request<DeliveryConfig>("/delivery/config", { method: "PUT", body: JSON.stringify({ config }) }, token);
+
+export const getSiteDeliverySettings = (token: string, siteId: string) =>
+  request<SiteDeliverySettings>(`/delivery/sites/${encodeURIComponent(siteId)}/settings`, {}, token);
+
+export const updateSiteDeliverySettings = (token: string, siteId: string, settings: Record<string, unknown>) =>
+  request<SiteDeliverySettings>(
+    `/delivery/sites/${encodeURIComponent(siteId)}/settings`,
+    { method: "PUT", body: JSON.stringify({ settings }) },
+    token,
+  );
+
+export const quoteDeliveryFee = (
+  token: string,
+  siteId: string,
+  body: { distanceM?: number | null; basketCents?: number; dropoff?: { lat: number; lng: number } },
+) =>
+  request<DeliveryQuote>(`/delivery/sites/${encodeURIComponent(siteId)}/quote`, { method: "POST", body: JSON.stringify(body) }, token);
+
+export const searchDeliveryAddresses = (token: string, q: string) =>
+  request<AddressHit[]>(`/delivery/addresses/search?q=${encodeURIComponent(q)}`, {}, token);
+
+export const reverseDeliveryAddress = (token: string, lat: number, lon: number) =>
+  request<AddressHit | null>(`/delivery/addresses/reverse?lat=${lat}&lon=${lon}`, {}, token);
+
+export const findSavedAddresses = (token: string, q: string) =>
+  request<SavedAddressHit[]>(`/delivery/addresses/saved?q=${encodeURIComponent(q)}`, {}, token);
+
+export const listDeliveryRiders = (token: string, siteId: string | null, q = "") =>
+  request<DeliveryRider[]>(
+    `/delivery/riders?${new URLSearchParams({ ...(siteId ? { siteId } : {}), ...(q ? { q } : {}) }).toString()}`,
+    {},
+    token,
+  );
+
+export const listDeliveries = (
+  token: string,
+  opts: { status?: string; mine?: boolean; q?: string; siteId?: string | null } = {},
+) =>
+  request<DeliveryList>(
+    `/delivery/deliveries?${new URLSearchParams({
+      ...(opts.status ? { status: opts.status } : {}),
+      ...(opts.mine ? { mine: "true" } : {}),
+      ...(opts.q ? { q: opts.q } : {}),
+      ...(opts.siteId ? { siteId: opts.siteId } : {}),
+    }).toString()}`,
+    {},
+    token,
+  );
+
+export const getDelivery = (token: string, id: string) =>
+  request<Delivery>(`/delivery/deliveries/${encodeURIComponent(id)}`, {}, token);
+
+export const createDelivery = (token: string, input: DeliveryInput) =>
+  request<Delivery>("/delivery/deliveries", { method: "POST", body: JSON.stringify(input) }, token);
+
+export const listStaffOrders = (token: string, opts: { siteId?: string | null; status?: string; q?: string } = {}) =>
+  request<{ orders: StaffOrder[]; waiting: number }>(
+    `/delivery/orders?${new URLSearchParams({
+      ...(opts.siteId ? { siteId: opts.siteId } : {}),
+      ...(opts.status ? { status: opts.status } : {}),
+      ...(opts.q ? { q: opts.q } : {}),
+    })}`,
+    {},
+    token,
+  );
+
+export const answerStaffOrder = (token: string, id: string, action: "accept" | "decline" | "cancel", body: { prepMinutes?: number; reason?: string } = {}) =>
+  request<StaffOrder>(`/delivery/orders/${encodeURIComponent(id)}/${action}`, { method: "POST", body: JSON.stringify(body) }, token);
+
+export const getSiteStatus = (token: string, siteId: string) =>
+  request<{ siteId: string; out: SiteOut | null }>(`/delivery/sites/${encodeURIComponent(siteId)}/status`, {}, token);
+
+export const markSiteBack = (token: string, siteId: string) =>
+  request<{ siteId: string; out: SiteOut | null }>(`/delivery/sites/${encodeURIComponent(siteId)}/back`, { method: "POST" }, token);
+
+export const listTempRiders = (token: string, q = "") =>
+  request<TempRider[]>(`/delivery/temporary-riders?${new URLSearchParams(q ? { q } : {})}`, {}, token);
+
+export const addTempRider = (
+  token: string,
+  body: { displayName: string; email: string; siteId: string; duration: string; until?: string; payPerTrip: boolean },
+) => request<{ rider: TempRider; grant: StaffGrant }>("/delivery/temporary-riders", { method: "POST", body: JSON.stringify(body) }, token);
+
+export const setTempAccess = (token: string, userId: string, duration: string, until?: string) =>
+  request<TempRider>(
+    `/delivery/temporary-riders/${encodeURIComponent(userId)}/access`,
+    { method: "PUT", body: JSON.stringify({ duration, ...(until ? { until } : {}) }) },
+    token,
+  );
+
+// ---- live location (slice 2e) ----
+
+export const setLocationConsent = (token: string, granted: boolean) =>
+  request<{ consented: boolean }>("/delivery/me/location-consent", { method: "PUT", body: JSON.stringify({ granted }) }, token);
+
+export const setShareWhileAvailable = (token: string, on: boolean) =>
+  request<{ shareWhileAvailable: boolean }>("/delivery/me/share-while-available", { method: "PUT", body: JSON.stringify({ on }) }, token);
+
+export const sendLocation = (token: string, points: { lat: number; lng: number; accuracy?: number | null; at: string }[]) =>
+  request<{ sharing: boolean; accepted: number; mode?: string }>("/delivery/location", { method: "POST", body: JSON.stringify({ points }) }, token);
+
+export const stopSharingLocation = (token: string) => request<{ sharing: boolean }>("/delivery/location/stop", { method: "POST" }, token);
+
+export const getRiderLocations = (token: string, siteId?: string | null) =>
+  request<{ riders: RiderOnMap[]; map: MapConfig }>(`/delivery/locations?${new URLSearchParams(siteId ? { siteId } : {})}`, {}, token);
+
+export const getTrail = (token: string, deliveryId: string) =>
+  request<Trail>(`/delivery/deliveries/${encodeURIComponent(deliveryId)}/trail`, {}, token);
+
+// ---- trips (slice 2d) ----
+
+export const getRunSuggestions = (token: string, siteId?: string | null) =>
+  request<RunSuggestion[]>(`/delivery/runs/suggestions?${new URLSearchParams(siteId ? { siteId } : {})}`, {}, token);
+
+export const createRun = (token: string, deliveryIds: string[], riderId?: string | null) =>
+  request<Trip>("/delivery/runs", { method: "POST", body: JSON.stringify({ deliveryIds, riderId: riderId ?? null }) }, token);
+
+export const getMyTrip = (token: string) => request<Trip | null>("/delivery/runs/mine", {}, token);
+
+export const pickUpTrip = (token: string, id: string) =>
+  request<Trip>(`/delivery/runs/${encodeURIComponent(id)}/pickup`, { method: "POST" }, token);
+
+export const moveTripStop = (token: string, id: string, deliveryId: string, direction: "up" | "down") =>
+  request<Trip>(`/delivery/runs/${encodeURIComponent(id)}/move`, { method: "POST", body: JSON.stringify({ deliveryId, direction }) }, token);
+
+export const removeTripStop = (token: string, id: string, deliveryId: string) =>
+  request<Trip>(`/delivery/runs/${encodeURIComponent(id)}/remove`, { method: "POST", body: JSON.stringify({ deliveryId }) }, token);
+
+// ---- offers (slice 2c) ----
+
+export const getMyOffers = (token: string) => request<RiderOffer[]>("/delivery/offers", {}, token);
+
+export const answerOffer = (token: string, id: string, kind: "accept" | "decline", reason?: string) =>
+  request<{ accepted?: boolean; declined?: boolean }>(
+    `/delivery/offers/${encodeURIComponent(id)}/${kind}`,
+    { method: "POST", body: JSON.stringify(kind === "decline" ? { reason: reason ?? null } : {}) },
+    token,
+  );
+
+export const setDeliveryAvailable = (token: string, available: boolean) =>
+  request<{ available: boolean }>("/delivery/me/available", { method: "PUT", body: JSON.stringify({ available }) }, token);
+
+export const getJobOffers = (token: string, deliveryId: string) =>
+  request<JobOffer[]>(`/delivery/deliveries/${encodeURIComponent(deliveryId)}/offers`, {}, token);
+
+export const offerJobAgain = (token: string, deliveryId: string) =>
+  request<{ offered: boolean }>(`/delivery/deliveries/${encodeURIComponent(deliveryId)}/offer-again`, { method: "POST" }, token);
+
+// ---- ratings and issues (the vendor's side; the customer pages are web only) ----
+
+export const listStaffIssues = (token: string, opts: { status?: string; q?: string; siteId?: string | null }) =>
+  request<StaffIssue[]>(
+    `/delivery/feedback/issues?${new URLSearchParams({
+      ...(opts.status ? { status: opts.status } : {}),
+      ...(opts.q ? { q: opts.q } : {}),
+      ...(opts.siteId ? { siteId: opts.siteId } : {}),
+    })}`,
+    {},
+    token,
+  );
+
+export const resolveIssue = (token: string, id: string, body: { resolution: string; responsible: string }) =>
+  request<FeedbackIssue>(`/delivery/feedback/issues/${encodeURIComponent(id)}/resolve`, { method: "POST", body: JSON.stringify(body) }, token);
+
+export const reopenIssue = (token: string, id: string) =>
+  request<FeedbackIssue>(`/delivery/feedback/issues/${encodeURIComponent(id)}/reopen`, { method: "POST" }, token);
+
+export const getFeedbackSummary = (token: string, siteId?: string | null) =>
+  request<FeedbackSummary>(`/delivery/feedback/summary?${new URLSearchParams(siteId ? { siteId } : {})}`, {}, token);
+
+export const listStaffRatings = (token: string, opts: { q?: string; siteId?: string | null }) =>
+  request<StaffRating[]>(
+    `/delivery/feedback/ratings?${new URLSearchParams({
+      ...(opts.q ? { q: opts.q } : {}),
+      ...(opts.siteId ? { siteId: opts.siteId } : {}),
+    })}`,
+    {},
+    token,
+  );
+
+export const getMyEarnings = (token: string) => request<Earnings>("/delivery/me/earnings", {}, token);
+
+export const getSettleSummary = (token: string, q = "") =>
+  request<SettleRow[]>(`/delivery/settlements/summary?${new URLSearchParams(q ? { q } : {})}`, {}, token);
+
+export const getSettleHistory = (token: string, q = "") =>
+  request<Settlement[]>(`/delivery/settlements?${new URLSearchParams(q ? { q } : {})}`, {}, token);
+
+export const settleRider = (token: string, body: { riderId: string; handedInCents: number; note?: string; requestId: string }) =>
+  request<Settlement>("/delivery/settlements", { method: "POST", body: JSON.stringify(body) }, token);
+
+export const getPickupCheck = (token: string, id: string) =>
+  request<PickupCheck>(`/delivery/deliveries/${encodeURIComponent(id)}/pickup-check`, {}, token);
+
+export const setDeliveryRiding = (token: string, on: boolean) =>
+  request<{ canRide: boolean; ridingNow: boolean }>("/delivery/me/riding", { method: "PUT", body: JSON.stringify({ on }) }, token);
+
+export const listDeliveryManagers = (token: string, q = "") =>
+  request<DeliveryManager[]>(`/delivery/managers?${new URLSearchParams(q ? { q } : {})}`, {}, token);
+
+export const setDeliveryCanRide = (token: string, userId: string, on: boolean) =>
+  request<{ userId: string; canRide: boolean }>(
+    `/delivery/riders/${encodeURIComponent(userId)}/can-ride`,
+    { method: "PUT", body: JSON.stringify({ on }) },
+    token,
+  );
+
+export const assignDelivery = (token: string, id: string, riderId: string | null, reason?: string) =>
+  request<Delivery>(
+    `/delivery/deliveries/${encodeURIComponent(id)}/assign`,
+    { method: "POST", body: JSON.stringify({ riderId, ...(reason ? { reason } : {}) }) },
+    token,
+  );
+
+export const setDeliveryStatus = (token: string, id: string, input: DeliveryStatusInput) =>
+  request<Delivery>(
+    `/delivery/deliveries/${encodeURIComponent(id)}/status`,
+    { method: "POST", body: JSON.stringify(input) },
+    token,
+  );

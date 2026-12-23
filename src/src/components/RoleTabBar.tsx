@@ -146,6 +146,10 @@ export function useRoleTabs(): Tab[] {
         !!staffRole?.features.carWash &&
         !staffRole.features.tables &&
         !!state.subscription?.modules?.includes("car_wash");
+      const hasDelivery =
+        !!staffRole?.features.delivery &&
+        !staffRole.features.tables &&
+        !!state.subscription?.modules?.includes("delivery");
       tabs = [
         { label: "Home", to: "/home", icon: "home" },
         { label: "Shifts", to: "/shifts", icon: "calendar" },
@@ -158,7 +162,10 @@ export function useRoleTabs(): Tab[] {
         ...(hasCarWash
           ? [{ label: "Car wash", to: "/wash", icon: "car" } as Tab]
           : []),
-        ...(hasCorrectiveActions && staffRole?.features.actionsTab !== false && !hasCarWash
+        ...(hasDelivery
+          ? [{ label: "Deliveries", to: "/delivery", icon: "bicycle" } as Tab]
+          : []),
+        ...(hasCorrectiveActions && staffRole?.features.actionsTab !== false && !hasCarWash && !hasDelivery
           ? [
               {
                 label: "Actions",

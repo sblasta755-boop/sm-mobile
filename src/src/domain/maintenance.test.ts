@@ -1,4 +1,6 @@
-import { parseAmount, parseLocalDateTime } from "./maintenance";
+import { parseAmount, parseLocalDateTime , hasMaintenanceAccess , nextStep, sortJobs } from "./maintenance";
+
+
 
 describe("parseLocalDateTime", () => {
   it("reads a date and time as local time", () => {
@@ -24,8 +26,6 @@ describe("parseAmount", () => {
   });
 });
 
-import { hasMaintenanceAccess } from "./maintenance";
-
 describe("hasMaintenanceAccess", () => {
   it("is always on for administrators and operations managers", () => {
     expect(hasMaintenanceAccess({ role: "org_admin" })).toBe(true);
@@ -45,8 +45,6 @@ describe("hasMaintenanceAccess", () => {
     }
   });
 });
-
-import { nextStep, sortJobs } from "./maintenance";
 
 const j = (over: Record<string, unknown> = {}) =>
   ({ state: "reported", path: "contractor", activeHolds: 0, clearedToProceed: false, clearedBlockers: [], visitAt: null, severity: "medium", updatedAt: "2026-11-01T00:00:00Z", ...over }) as Parameters<typeof nextStep>[0];

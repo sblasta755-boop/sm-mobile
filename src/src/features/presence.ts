@@ -105,7 +105,7 @@ let headlessRefresh: Promise<string | null> | null = null;
  * back; the app reads it from the same place at its next launch. Refresh tokens are one-time-use, so this
  * must never race the app's own renewal: it does not, because a headless task and the app never share a runtime.
  */
-async function usableToken(): Promise<string | null> {
+export async function usableToken(): Promise<string | null> {
   const stored = await SecureSessionService.get();
   if (!stored) return null;
   if (Date.parse(stored.expiresAt) - Date.now() > 60_000) return stored.accessToken;

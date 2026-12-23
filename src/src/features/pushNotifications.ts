@@ -309,6 +309,9 @@ export function routeForNotification(
       const noticeId = data?.relatedId?.startsWith("notice:") ? encodeURIComponent(data.relatedId.slice(7)) : null;
       return noticeId ? `/notice/${noticeId}` : "/noticeboard";
     }
+    case "deliveryjobs":
+    case "deliveries":
+      return "/delivery";
     case "leave":
       return "/leave";
     case "overtime":
