@@ -1,3 +1,4 @@
+import { appAlert } from "@/components/Dialog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { router } from "expo-router";
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
@@ -421,6 +422,7 @@ export default function ScanScreen() {
               return;
             }
             if (claimResult.claimed && claimResult.session) {
+              if (claimResult.reservationNotice) appAlert("This table is booked", claimResult.reservationNotice);
               await refreshBackendData();
               router.push({
                 pathname: "/tables/[sessionId]",

@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { useFocusEffect } from "expo-router";
 import { ActivityIndicator, Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import { appAlert } from "@/components/Dialog";
-import { listBookablePeople, listSiteBookings, listSiteShifts, type StaffBooking } from "@/api/client";
-import { markDraft, useDrafts } from "@/features/rosterDraftStore";
+import { listBookablePeople, listSiteBookings, listSiteShifts, listStaffGroups, type StaffBooking } from "@/api/client";
+import { useDrafts } from "@/features/rosterDraftStore";
+import { stageSchedule } from "@/features/stageSchedule";
+import { nameList, partnersOf, type StaffGroup } from "@/domain/staffGroups";
 import {
   draftKey,
   hoursLabel,
@@ -51,7 +54,25 @@ export function RosterView() {
   const drafts = useDrafts();
   const draft = drafts[siteId] ?? {};
   const siteName = sites.find((s) => s.id === siteId)?.name ?? "";
-  const markCell = (userId: string, day: string, entry: DraftEntry | null) => markDraft(siteId, userId, day, entry);
+  const markCell = (userId: string, day: string, entry: DraftEntry | null) =>
+    void stageSchedule(token, siteId, [{ userId, date: day, entry }]).then((note) => {
+      if (note) appAlert("Staff group", note);
+    });
+
+  // Reloaded on coming back to the screen, as groups are set up on the Book staff screen.
+  const [groups, setGroups] = useState<StaffGroup[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!token || !siteId) return;
+      let live = true;
+      listStaffGroups(token, siteId)
+        .then((rows) => live && setGroups(rows))
+        .catch(() => live && setGroups([]));
+      return () => {
+        live = false;
+      };
+    }, [token, siteId]),
+  );
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => dateKey(addDays(weekStart, i))), [weekStart]);
   // Days the site is shut (a closed weekday, a holiday, maintenance): nobody can be booked on them.
@@ -150,6 +171,9 @@ export function RosterView() {
               </View>
             ) : (
               <Text style={styles.role}>{person.role.replace(/_/g, " ")}</Text>
+            )}
+            {partnersOf(groups, person.id).length > 0 && (
+              <Text style={styles.group}>With {nameList(partnersOf(groups, person.id).map((m) => m.name))}</Text>
             )}
             <View style={styles.days}>
               {days.map((day) => {
@@ -381,6 +405,7 @@ const styles = themedStyles(() =>
       borderRadius: radius.sm, paddingHorizontal: spacing.xs, paddingVertical: 2, marginBottom: spacing.xs,
     },
     offSiteText: { fontSize: typography.small, color: colors.warningForeground, fontWeight: "600" },
+    group: { fontSize: typography.small, color: colors.primary },
     role: { fontSize: typography.small, color: colors.mutedForeground, textTransform: "capitalize", marginBottom: spacing.xs },
     days: { flexDirection: "row", gap: 4 },
     day: { flex: 1, minHeight: 64, alignItems: "center", justifyContent: "center", gap: 1, borderRadius: radius.md, borderWidth: 1, borderColor: "transparent", paddingVertical: spacing.xs },

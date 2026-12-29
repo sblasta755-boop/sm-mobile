@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { AccessibilityInfo, ActivityIndicator, Animated, Easing, Image, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { Button } from "@/components/Button";
 import { appAlert } from "@/components/Dialog";
-import { addTableItems, getAddItemsMenu } from "@/api/client";
+import { addTableItems, getAddItemsMenu, thumbUrl, type ItemsBody } from "@/api/client";
 import { fuzzyFilter } from "@/domain/fuzzySearch";
+import { isUnreachable } from "@/domain/orderQueue";
+import { menuOrSaved } from "@/features/orderQueue";
 import {
   addButtonLabel,
   addToCart,
@@ -15,6 +17,9 @@ import {
   newClientToken,
   orderable,
   setQty,
+  setTiming,
+  TIMINGS,
+  timingOf,
   toOrderLines,
   toggleChoice,
   unavailableNote,
@@ -38,9 +43,25 @@ export function AddItemsSheet({
   visible,
   onClose,
   onAdded,
+  load,
+  submit,
+  title = "Add items",
+  description,
+  askName = false,
+  saveForLater,
 }: {
   token: string;
-  sessionId: string;
+  /** Not needed when `load` and `submit` are given (takeaway orders). */
+  sessionId?: string;
+  load?: () => Promise<AddItemsMenu>;
+  /** Resolves to `{ queued: true }` when it was only saved on the phone. */
+  submit?: (body: ItemsBody) => Promise<unknown>;
+  /** Without `submit`: keeps the order on the phone when there is no connection. */
+  saveForLater?: (body: ItemsBody) => Promise<void>;
+  title?: string;
+  description?: string;
+  /** Ask who a takeaway order is for. */
+  askName?: boolean;
   tableName?: string;
   money: (minor: number, currency: string) => string;
   visible: boolean;
@@ -52,15 +73,36 @@ export function AddItemsSheet({
   const [menu, setMenu] = useState<AddItemsMenu | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
   const [query, setQuery] = useState("");
+  const { width } = useWindowDimensions();
+  const columns = width >= 1000 ? 4 : width >= 640 ? 3 : 2;
   const [category, setCategory] = useState<string | null>(null);
   // The basket outlives the sheet: closing it to look at the table loses nothing.
   const [cart, setCart] = useState<CartLine[]>([]);
   const [guestId, setGuestId] = useState<string | null>(null);
+  const [rush, setRush] = useState(false);
+  const [name, setName] = useState("");
   const [picking, setPicking] = useState<Item | null>(null);
+  // The dot that drops into the basket: where the finger last was, and where the basket button is.
+  const [drop, setDrop] = useState<Drop | null>(null);
+  const touch = useRef({ x: 0, y: 0 });
+  const sheetRoot = useRef<View>(null);
+  const basketButton = useRef<View>(null);
+  const toss = async () => {
+    if (await AccessibilityInfo.isReduceMotionEnabled()) return;
+    const from = { ...touch.current };
+    // After the next frame: the basket button may only just have appeared (leaving an item's page).
+    requestAnimationFrame(() =>
+      sheetRoot.current?.measureInWindow((rootX, rootY) =>
+        basketButton.current?.measureInWindow((x, y, width, height) =>
+          setDrop({ key: Date.now(), x0: from.x - rootX, y0: from.y - rootY, x1: x - rootX + width / 2, y1: y - rootY + height / 2 }),
+        ),
+      ),
+    );
+  };
   const [sending, setSending] = useState(false);
   const inFlight = useRef(false);
   // A changed basket is a new order; the same one sent again is not.
-  const basketToken = useMemo(() => newClientToken(), [cart, guestId]);
+  const basketToken = useMemo(() => newClientToken(), [cart, guestId, rush, name]);
 
   useEffect(() => {
     if (!visible) return;
@@ -68,12 +110,15 @@ export function AddItemsSheet({
     setQuery("");
     setCategory(null);
     setPicking(null);
-    getAddItemsMenu(token, sessionId)
+    // Without a connection a waiter can still order from the menu seen last.
+    (load ? load() : menuOrSaved(`menu:${sessionId}`, () => getAddItemsMenu(token, sessionId!), isUnreachable))
       .then((next) => {
         setMenu(next);
         setGuestId((id) => (next.guests.some((g) => g.id === id) ? id : null));
       })
       .catch((e) => setFailed(e instanceof Error ? e.message : "Could not load the menu."));
+    // `load` is a new function on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, token, sessionId]);
 
   const price = (n: number) => money(n, menu?.money.currency ?? "ZAR");
@@ -89,8 +134,10 @@ export function AddItemsSheet({
       .filter((c) => c.items.length > 0);
   }, [menu, query, category]);
 
-  const add = (item: Item, qty = 1, optionIds: string[] = [], note = "") =>
+  const add = (item: Item, qty = 1, optionIds: string[] = [], note = "") => {
     setCart((current) => addToCart(current, item, qty, optionIds, note, maxQty));
+    void toss();
+  };
 
   const close = () => {
     if (!sending) onClose();
@@ -101,8 +148,27 @@ export function AddItemsSheet({
     inFlight.current = true;
     setSending(true);
     try {
-      await addTableItems(token, sessionId, { clientToken: basketToken, lines: toOrderLines(cart), guestId: guestId ?? undefined });
+      const body: ItemsBody = {
+        clientToken: basketToken,
+        lines: toOrderLines(cart),
+        guestId: guestId ?? undefined,
+        ...(rush ? { rush } : {}),
+        ...(askName ? { name: name.trim() } : {}),
+      };
+      let result: unknown;
+      try {
+        result = await (submit ? submit(body) : addTableItems(token, sessionId!, body));
+      } catch (e) {
+        if (submit || !saveForLater || !isUnreachable(e)) throw e;
+        await saveForLater(body);
+        result = { queued: true };
+      }
+      if ((result as { queued?: boolean } | undefined)?.queued) {
+        appAlert("Saved on this phone", "Not sent to the kitchen yet.");
+      }
       setCart([]);
+      setRush(false);
+      setName("");
       setGuestId(null);
       onAdded();
       onClose();
@@ -127,6 +193,24 @@ export function AddItemsSheet({
     </Pressable>
   );
 
+  const tile = (id: string | null, label: string) => {
+    const on = category === id;
+    const count = menu!.items.filter((i) => !id || i.categoryId === id).length;
+    return (
+      <Pressable
+        key={id ?? "all"}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: on }}
+        onPress={() => setCategory(id)}
+        style={[styles.category, on && styles.tileOn]}
+      >
+        <Text style={[styles.itemName, on && { color: colors.primary }]}>{label}</Text>
+        <Text style={styles.muted}>{count} items</Text>
+      </Pressable>
+    );
+  };
+
   const step = (label: string, icon: "add" | "remove", onPress: () => void, disabled = false) => (
     <Pressable
       accessibilityRole="button"
@@ -142,13 +226,19 @@ export function AddItemsSheet({
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={() => (picking ? setPicking(null) : close())}>
+      <View
+        ref={sheetRoot}
+        collapsable={false}
+        style={{ flex: 1 }}
+        onTouchStart={(e) => (touch.current = { x: e.nativeEvent.pageX, y: e.nativeEvent.pageY })}
+      >
       <KeyboardAvoidingView style={styles.backdrop} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <Pressable style={styles.scrim} accessibilityLabel="Close" onPress={close} />
         <View style={[styles.sheet, { paddingBottom: spacing.md + insets.bottom }]}>
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.title}>Add items</Text>
-              <Text style={styles.muted}>{tableName ? `For ${tableName}. ` : ""}They go straight onto the bill.</Text>
+              <Text style={styles.title}>{title}</Text>
+              <Text style={styles.muted}>{description ?? `${tableName ? `For ${tableName}. ` : ""}They go straight onto the bill.`}</Text>
             </View>
             <Pressable accessibilityRole="button" accessibilityLabel="Close add items" onPress={close} hitSlop={8} style={styles.step}>
               <Ionicons name="close" size={20} color={colors.foreground} />
@@ -189,8 +279,8 @@ export function AddItemsSheet({
                 />
               </View>
               <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled">
-                {chip("all", "All", !category, () => setCategory(null))}
-                {menu.categories.map((c) => chip(c.id, c.name, category === c.id, () => setCategory(c.id)))}
+                {tile(null, "All")}
+                {menu.categories.map((c) => tile(c.id, c.name))}
               </ScrollView>
 
               <ScrollView style={{ flex: 1 }} keyboardShouldPersistTaps="handled">
@@ -200,29 +290,43 @@ export function AddItemsSheet({
                 {sections.map((section) => (
                   <View key={section.id}>
                     <Text style={styles.eyebrow}>{section.name}</Text>
+                    <View style={styles.grid}>
                     {section.items.map((item) => {
                       const can = orderable(item);
                       const inCart = cart.filter((l) => l.itemId === item.id).reduce((n, l) => n + l.qty, 0);
+                      const image = thumbUrl(item.imagePath ?? undefined, 320);
                       return (
-                        <View key={item.id} style={[styles.itemRow, !can && styles.off]}>
-                          <Pressable
-                            style={{ flex: 1 }}
-                            disabled={!can}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${item.name}, choose options or add a note`}
-                            onPress={() => setPicking(item)}
-                          >
-                            <Text style={styles.itemName}>{item.name}</Text>
-                            <Text style={styles.muted}>
-                              {price(item.priceMinor)}
-                              {can ? "" : ` - ${unavailableNote(item)}`}
-                            </Text>
-                          </Pressable>
-                          {inCart > 0 ? <Text style={styles.badge}>{inCart}</Text> : null}
-                          {step(`Add ${item.name}`, "add", () => (item.options.length ? setPicking(item) : add(item)), !can)}
+                        <View key={item.id} style={[styles.cell, { width: `${100 / columns}%` }]}>
+                          <View style={[styles.tile, inCart > 0 && styles.tileOn, !can && styles.off]}>
+                            <Pressable
+                              style={{ flex: 1 }}
+                              disabled={!can}
+                              accessibilityRole="button"
+                              accessibilityLabel={`${item.name}, choose options or add a note`}
+                              onPress={() => setPicking(item)}
+                            >
+                              <View style={styles.picture}>
+                                {image ? (
+                                  <Image source={{ uri: image }} style={StyleSheet.absoluteFill} resizeMode="cover" />
+                                ) : (
+                                  <Ionicons name="restaurant-outline" size={26} color={colors.mutedForeground} />
+                                )}
+                              </View>
+                              <Text style={styles.itemName} numberOfLines={2}>
+                                {item.name}
+                              </Text>
+                              {can ? null : <Text style={styles.muted}>{unavailableNote(item)}</Text>}
+                            </Pressable>
+                            <View style={styles.tileFoot}>
+                              <Text style={styles.price}>{price(item.priceMinor)}</Text>
+                              {step(`Add ${item.name}`, "add", () => (item.options.length ? setPicking(item) : add(item)), !can)}
+                            </View>
+                            {inCart > 0 ? <Text style={styles.badge}>{inCart}</Text> : null}
+                          </View>
                         </View>
                       );
                     })}
+                    </View>
                   </View>
                 ))}
               </ScrollView>
@@ -231,7 +335,8 @@ export function AddItemsSheet({
                 {cart.length > 0 ? (
                   <ScrollView style={styles.basket} keyboardShouldPersistTaps="handled">
                     {cart.map((line) => (
-                      <View key={line.key} style={styles.basketRow}>
+                      <View key={line.key}>
+                      <View style={styles.basketRow}>
                         <View style={{ flex: 1 }}>
                           <Text style={styles.itemName}>{line.name}</Text>
                           {line.optionNames.length > 0 || line.note ? (
@@ -244,6 +349,12 @@ export function AddItemsSheet({
                         <Text style={styles.count}>{line.qty}</Text>
                         {step(`One more ${line.name}`, "add", () => setCart((c) => setQty(c, line.key, line.qty + 1, maxQty)), line.qty >= maxQty)}
                       </View>
+                      {!askName ? (
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips} keyboardShouldPersistTaps="handled" accessibilityRole="radiogroup">
+                          {TIMINGS.map(([value, label]) => chip(value || "now", label, timingOf(line) === value, () => setCart((c) => setTiming(c, line.key, value)), "radio"))}
+                        </ScrollView>
+                      ) : null}
+                      </View>
                     ))}
                   </ScrollView>
                 ) : null}
@@ -254,15 +365,63 @@ export function AddItemsSheet({
                     {menu.guests.map((g) => chip(g.id, g.name, guestId === g.id, () => setGuestId(g.id), "radio"))}
                   </ScrollView>
                 ) : null}
-                <Button loading={sending} disabled={cart.length === 0} onPress={() => void send()}>
-                  {addButtonLabel(cartCount(cart), price(cartTotal(cart)))}
-                </Button>
+                {askName ? (
+                  <TextInput
+                    style={styles.name}
+                    accessibilityLabel="Name on the order"
+                    placeholder="Name on the order (optional)"
+                    placeholderTextColor={colors.mutedForeground}
+                    maxLength={120}
+                    value={name}
+                    onChangeText={setName}
+                  />
+                ) : null}
+                {cart.length > 0 ? <View style={{ flexDirection: "row" }}>{chip("rush", rush ? "Rush: yes" : "Rush this order", rush, () => setRush((v) => !v))}</View> : null}
+                <View ref={basketButton} collapsable={false}>
+                  <Button loading={sending} disabled={cart.length === 0} onPress={() => void send()}>
+                    {addButtonLabel(cartCount(cart), price(cartTotal(cart)))}
+                  </Button>
+                </View>
               </View>
             </>
           )}
         </View>
       </KeyboardAvoidingView>
+      {drop ? <FlyDot key={drop.key} drop={drop} onDone={() => setDrop(null)} /> : null}
+      </View>
     </Modal>
+  );
+}
+
+type Drop = { key: number; x0: number; y0: number; x1: number; y1: number };
+
+/** A dot that rises a little from the tapped button and falls into the basket, as on the guest's menu. */
+function FlyDot({ drop, onDone }: { drop: Drop; onDone: () => void }) {
+  const progress = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    Animated.timing(progress, { toValue: 1, duration: 650, easing: Easing.bezier(0.3, 0, 0.5, 1), useNativeDriver: true }).start(onDone);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once; a new drop is a new dot
+  }, []);
+  const rise = Math.min(60, Math.abs(drop.y1 - drop.y0) / 3);
+  const half = 11;
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        left: 0,
+        top: 0,
+        width: half * 2,
+        height: half * 2,
+        borderRadius: half,
+        backgroundColor: colors.primary,
+        transform: [
+          { translateX: progress.interpolate({ inputRange: [0, 0.35, 1], outputRange: [drop.x0 - half, drop.x0 + (drop.x1 - drop.x0) * 0.35 - half, drop.x1 - half] }) },
+          { translateY: progress.interpolate({ inputRange: [0, 0.35, 1], outputRange: [drop.y0 - half, drop.y0 - rise - half, drop.y1 - half] }) },
+          { scale: progress.interpolate({ inputRange: [0, 0.35, 1], outputRange: [1, 1.15, 0.3] }) },
+        ],
+      }}
+    />
   );
 }
 
@@ -284,6 +443,10 @@ function ItemPicker({
   const [picked, setPicked] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const missing = missingChoice(item, picked);
+  const image = thumbUrl(item.imagePath ?? undefined, 640);
+  const extras = item.options
+    .flatMap((g) => g.choices)
+    .reduce((n, c) => n + (c.id && picked.includes(c.id) ? (c.priceMinor ?? 0) : 0), 0);
 
   return (
     <>
@@ -292,7 +455,12 @@ function ItemPicker({
           <Ionicons name="arrow-back" size={18} color={colors.foreground} />
           <Text style={styles.itemName}>Back to the menu</Text>
         </Pressable>
-        <Text style={styles.title}>{item.name}</Text>
+        {image ? <Image source={{ uri: image }} style={styles.hero} resizeMode="cover" /> : null}
+        <View style={styles.heroRow}>
+          <Text style={[styles.title, { flex: 1 }]}>{item.name}</Text>
+          <Text style={styles.heroPrice}>{price(item.priceMinor)}</Text>
+        </View>
+        {item.description ? <Text style={styles.muted}>{item.description}</Text> : null}
         {item.options.map((group) => (
           <View key={group.name} style={{ gap: spacing.xs }}>
             <Text style={styles.eyebrow}>
@@ -331,7 +499,7 @@ function ItemPicker({
           <Pressable accessibilityRole="button" accessibilityLabel="Fewer" disabled={qty <= 1} onPress={() => setCount(qty - 1)} style={[styles.step, qty <= 1 && styles.off]}>
             <Ionicons name="remove" size={18} color={colors.foreground} />
           </Pressable>
-          <Text style={styles.count}>{qty}</Text>
+          <Text style={styles.pickCount}>{qty}</Text>
           <Pressable accessibilityRole="button" accessibilityLabel="More" disabled={qty >= maxQty} onPress={() => setCount(qty + 1)} style={[styles.step, qty >= maxQty && styles.off]}>
             <Ionicons name="add" size={18} color={colors.foreground} />
           </Pressable>
@@ -339,7 +507,7 @@ function ItemPicker({
       </ScrollView>
       <View style={styles.footer}>
         <Button disabled={!!missing} onPress={() => onAdd(qty, picked, note)}>
-          {missing ? `Choose: ${missing.name}` : "Add to basket"}
+          {missing ? `Choose: ${missing.name}` : `Add to basket  ${price((item.priceMinor + extras) * qty)}`}
         </Button>
       </View>
     </>
@@ -385,17 +553,30 @@ const styles = themedStyles(() =>
     eyebrow: { fontSize: 11, fontWeight: "700", letterSpacing: 1.3, textTransform: "uppercase", color: colors.mutedForeground, paddingTop: spacing.sm },
     itemRow: { flexDirection: "row", alignItems: "center", gap: spacing.md, paddingVertical: spacing.sm, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
     itemName: { fontSize: typography.small, fontWeight: "600", color: colors.foreground },
-    badge: { fontSize: typography.tiny, fontWeight: "800", color: colors.primary },
-    step: { width: 40, height: 40, borderRadius: 20, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+    badge: { position: "absolute", top: spacing.md, right: spacing.md, minWidth: 26, height: 26, borderRadius: 13, overflow: "hidden", textAlign: "center", lineHeight: 26, fontSize: typography.tiny, fontWeight: "800", backgroundColor: colors.primary, color: colors.primaryForeground },
+    category: { minWidth: 96, paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: radius.xl, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.card },
+    grid: { flexDirection: "row", flexWrap: "wrap", marginHorizontal: -spacing.xs },
+    cell: { padding: spacing.xs },
+    tile: { flex: 1, gap: spacing.xs, padding: spacing.sm, borderRadius: radius.xl, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.card },
+    tileOn: { borderColor: colors.primary },
+    picture: { aspectRatio: 4 / 3, alignItems: "center", justifyContent: "center", overflow: "hidden", borderRadius: radius.xl, backgroundColor: colors.muted, marginBottom: spacing.xs },
+    tileFoot: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: spacing.xs },
+    price: { fontSize: typography.small, fontWeight: "800", color: colors.foreground },
+    hero: { width: "100%", aspectRatio: 16 / 9, borderRadius: radius.xl + 6, backgroundColor: colors.muted },
+    heroRow: { flexDirection: "row", alignItems: "flex-start", gap: spacing.sm },
+    heroPrice: { fontSize: typography.h2, fontWeight: "800", color: colors.primary },
+    step: { width: 48, height: 48, borderRadius: 24, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
     off: { opacity: 0.45 },
     pressed: { opacity: 0.7 },
     footer: { gap: spacing.sm, paddingTop: spacing.sm, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border },
-    basket: { maxHeight: 132, flexGrow: 0 },
+    basket: { maxHeight: 180, flexGrow: 0 },
+    name: { minHeight: 44, borderWidth: 1, borderColor: colors.input, borderRadius: radius.xl, paddingHorizontal: spacing.md, fontSize: typography.body, color: colors.foreground },
     basketRow: { flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingVertical: 3 },
     count: { minWidth: 24, textAlign: "center", fontSize: typography.body, fontWeight: "800", color: colors.foreground },
+    pickCount: { minWidth: 48, textAlign: "center", fontSize: typography.title, fontWeight: "800", color: colors.foreground },
     pickerBody: { gap: spacing.md, paddingBottom: spacing.md },
     back: { flexDirection: "row", alignItems: "center", gap: spacing.xs, minHeight: 36 },
-    choice: { minHeight: 46, flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border },
+    choice: { minHeight: 52, flexDirection: "row", alignItems: "center", gap: spacing.sm, paddingHorizontal: spacing.md, borderRadius: radius.xl, borderWidth: 1, borderColor: colors.border },
     choiceOn: { borderColor: colors.primary, backgroundColor: `${colors.primary}0F` },
     note: { minHeight: 64, textAlignVertical: "top", borderWidth: 1, borderColor: colors.input, borderRadius: radius.xl, padding: spacing.md, fontSize: typography.small, color: colors.foreground },
     qtyRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: spacing.lg },

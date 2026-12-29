@@ -15,6 +15,7 @@ export type HomeTileKey =
   | "maintenance"
   | "verification"
   | "labels"
+  | "booking-link"
   | "car-wash"
   | "delivery"
   | "events"
@@ -59,6 +60,8 @@ export interface HomeTileInput {
   verification?: boolean;
   /** The Label printing module is on. */
   labels?: boolean;
+  /** The Reservations module is on, so this person has a booking link to share. */
+  bookingLink?: boolean;
   /** The Car wash module is on and this person runs it. */
   carWash?: boolean;
   /** The Delivery module is on and this person rides. */
@@ -181,6 +184,15 @@ export function homeTiles(input: HomeTileInput): HomeTile[] {
       icon: "pricetag-outline",
       action: { kind: "route", path: "/labels" },
       hint: "Prep and use-by",
+    });
+  }
+  if (input.bookingLink) {
+    tiles.push({
+      key: "booking-link",
+      label: "My booking link",
+      icon: "share-social-outline",
+      action: { kind: "route", path: "/booking-link" },
+      hint: "Share and earn",
     });
   }
   if (input.carWash) {

@@ -17,7 +17,7 @@ import { CardDecoration } from "@/components/CardDecoration";
 import { Button } from "@/components/Button";
 import { useMyProgress } from "@/components/ProgressCard";
 import { useUpcomingBooking } from "@/components/UpcomingBookingCard";
-import { PrepLink } from "@/components/PrepLink";
+import { OrderShortcuts } from "@/components/TakeawayLink";
 import { TodayCard } from "@/components/TodayCard";
 import { ActionTiles } from "@/components/ActionTiles";
 import { ActiveFiltersBar } from "@/components/ActiveFiltersBar";
@@ -94,6 +94,7 @@ export default function HomeScreen() {
   // Opt-in module: only once bootstrap says it is on (useHasModule would fail open).
   const verificationOn = useModules().has("verification");
   const labelsOn = useModules().has("labels");
+  const reservationsOn = useModules().has("reservations");
   const carWashOn = useModules().has("car_wash") && !!staffRole?.features.carWash;
   const deliveryOn = useModules().has("delivery") && !!staffRole?.features.delivery;
   const maintenancePayments = useMaintenancePayments();
@@ -382,7 +383,7 @@ export default function HomeScreen() {
         </Pressable>
       )}
 
-      <PrepLink />
+      <OrderShortcuts />
 
       <TodayCard
         done={done}
@@ -414,6 +415,7 @@ export default function HomeScreen() {
           maintenance: maintenanceOn,
           verification: verificationOn,
           labels: labelsOn,
+          bookingLink: reservationsOn,
           carWash: carWashOn,
           delivery: deliveryOn,
           events: eventsOn,

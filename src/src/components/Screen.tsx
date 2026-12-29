@@ -20,6 +20,7 @@ import { rememberScroll, savedScrollFor } from "@/features/lastLocationStore";
 import { homePathForRole, useRoleLabel } from "@/features/roles";
 import { ProfileMenuSheet } from "@/components/ProfileMenuSheet";
 import { EventWorkspaceBanner } from "@/components/EventWorkspaceBanner";
+import { PhoneOrders } from "@/components/PhoneOrders";
 import { SyncBanner } from "@/components/SyncBanner";
 import { colors, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
@@ -187,6 +188,7 @@ export function Screen({
 
       <EventWorkspaceBanner />
       <SyncBanner />
+      <PhoneOrders />
 
       <Content
         {...(scroll

@@ -1092,6 +1092,8 @@ export interface TableSessionClaimResult {
    * the "is this table clean?" prompt (see confirmTableSessionClean)
    * before treating the table as normal-serving. */
   cleaningConfirmationRequired?: boolean;
+  /** "Reserved at 19:00 for Dlamini (4)" when a booking holds the table just claimed. */
+  reservationNotice?: string | null;
   blocked?: boolean;
   blockedReason?: string;
   servedByName?: string;
@@ -1141,9 +1143,13 @@ export interface TableOrderLine {
   status: "pending" | "accepted" | "declined";
   qtyAccepted: number;
   declineReason?: string | null;
+  course?: number | null;
+  /** On the bill but not yet sent to the kitchen. */
+  held?: boolean;
 }
 
 export interface TableOrder {
+  rush?: boolean;
   id: string;
   number: number;
   status: "awaiting_confirmation" | "accepted" | "partially_accepted" | "declined" | "cancelled";
@@ -1164,7 +1170,9 @@ export interface TableOrder {
 export interface PrepTicket {
   id: string;
   /** A table order's ticket, or a delivery order sent to the kitchen (the table service link). */
-  kind?: "table" | "delivery";
+  kind?: "table" | "delivery" | "takeaway" | "reservation";
+  course?: number | null;
+  rush?: boolean;
   /** Delivery tickets: when the kitchen promised to be done. */
   readyBy?: string | null;
   stationId: string;
@@ -1174,7 +1182,11 @@ export interface PrepTicket {
   tableName: string;
   waiterName?: string | null;
   note?: string | null;
-  status: "waiting" | "ready";
+  status: "waiting" | "ready" | "cancelled";
+  /** Set once someone has started it. */
+  makingAt?: string | null;
+  madeById?: string | null;
+  madeByName?: string | null;
   sentAt: string;
   /** This person receives for the station, so may mark it ready. */
   canAct: boolean;
@@ -1199,6 +1211,7 @@ export interface AddItemsMenu {
     isAvailable: boolean;
     scheduleOpen?: boolean;
     scheduleLabel?: string | null;
+    imagePath?: string | null;
     options: { name: string; required?: boolean; max?: number; choices: { id?: string | null; name: string; priceMinor: number }[] }[];
   }[];
   guests: { id: string; name: string }[];
@@ -1207,7 +1220,7 @@ export interface AddItemsMenu {
 
 export interface TableLiveBill {
   lines: { name: string; qty: number; unitMinor: number; lineTotalMinor: number; options: string[] }[];
-  totals: { subtotal: number; service: number; vat: number; total: number };
+  totals: { subtotal: number; service: number; vat: number; total: number; discount?: number };
   pendingTotalMinor: number;
   pendingCount: number;
   currency: string;
@@ -1336,4 +1349,97 @@ export interface WorkflowSignPayload {
   signoff?: { name?: string; signature?: { strokes: number[][][]; width: number; height: number } };
   actionAt?: string;
   offlineRecorded?: boolean;
+}
+
+export interface TakeawayOrder {
+  id: string;
+  number: number;
+  name: string;
+  status: "accepted" | "collected" | "cancelled";
+  placedAt: string;
+  takenBy?: string | null;
+  kitchen: "waiting" | "ready" | "none";
+  totalMinor: number;
+  money: { currency: string };
+  lines: { id: string; name: string; qty: number; lineTotalMinor: number; options: string[]; note?: string | null }[];
+}
+
+export interface CheckoutView {
+  kind: "table" | "takeaway";
+  id: string;
+  open: boolean;
+  title?: string | null;
+  currency: string;
+  lines: { id: string; name: string; qty: number; lineTotalMinor: number; options?: string[] }[];
+  totals: { subtotal: number; discount: number; service: number; vat: number; tip: number; total: number };
+  paidMinor: number;
+  dueMinor: number;
+  payments: { id: string; method: string; amountMinor: number; tipMinor: number; changeMinor: number; reference?: string | null }[];
+  adjustments: { id: string; kind: "discount" | "comp"; reason: string; amountMinor: number }[];
+  split?: { shares: { guestId: string; name: string; totalMinor: number; paidMinor: number }[] } | null;
+  discountLimitPercent: number;
+}
+
+export interface BillSummary {
+  id: string;
+  number: string;
+  title?: string | null;
+  paidAt: string;
+  totalMinor: number;
+  currency: string;
+  method?: string | null;
+  creditedMinor: number;
+}
+
+export interface BillRecord extends BillSummary {
+  document: {
+    number: string;
+    kind: "receipt" | "tax_invoice";
+    issuer: { legalName?: string | null; siteName?: string | null; address?: string | null; vatNumber?: string | null };
+    tableName?: string | null;
+    lines: { name: string; qty: number; lineTotalMinor: number; options: string[] }[];
+    totals: { subtotal: number; discount?: number; service: number; vat: number; tip: number; total: number };
+    payments?: { method: string; amountMinor: number; tipMinor: number }[];
+    currency: string;
+    paidAt: string;
+  };
+  prints: number;
+  canCredit: boolean;
+  creditNotes: { id: string; number: string; amountMinor: number; method: string; reason: string; at: string }[];
+}
+
+export interface Ingredient {
+  id: string;
+  name: string;
+  unit: string;
+}
+
+export interface RecipeLine {
+  stockItemId: string;
+  qty: number;
+}
+
+/** What each dish takes out of inventory at one site. */
+export interface RecipeSetup {
+  enabled: boolean;
+  canConfigure: boolean;
+  stations: { id: string; name: string; locationId: string | null }[];
+  locations: { id: string; name: string }[];
+  ingredients: Ingredient[];
+  items: { id: string; name: string; category: string; soldOutByStock: boolean; lines: RecipeLine[] }[];
+}
+
+export interface WasteOptions {
+  enabled: boolean;
+  dishes: { id: string; name: string }[];
+  ingredients: Ingredient[];
+  reasons: string[];
+}
+
+export interface WasteEntry {
+  menuItemId: string | null;
+  stockItemId: string | null;
+  qty: number;
+  reason: string;
+  clientToken: string;
 }

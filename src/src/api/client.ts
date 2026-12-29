@@ -1,4 +1,26 @@
+import type { StaffGroup } from "@/domain/staffGroups";
+import type {
+  MyBookingLinks,
+  NewStaffReservation,
+  PreorderAction,
+  VenueFields,
+  VenueQuote,
+  VenueSpace,
+  ReferralReport,
+  Reservation,
+  ReservationAction,
+  ReservationConfig,
+  ReservationDay,
+  ReservationFloor,
+  GuestHistory,
+  ReservationAnalytics,
+  ReservationCalendar,
+  WaitlistEntry,
+  ReservationFreeTable,
+  ReservationSettings,
+} from "@/domain/reservations";
 import Constants from "expo-constants";
+import type { CashState } from "@/features/cash";
 import { isDefinitiveRefreshRejection } from "@/domain/refreshRejection";
 import type { TableHistory } from "@/features/tableHistory";
 import type { TableAnalytics } from "@/features/tableAnalytics";
@@ -42,6 +64,10 @@ import type { TableSplitRequestRecord ,
   TableResolve,
   PendingTableOrder,
   AddItemsMenu, PrepState, PrepTicket,
+  BillRecord,
+  BillSummary,
+  CheckoutView,
+  TakeawayOrder,
   TableOrder,
   TableOrderLineDecision,
   TableSessionOrders,
@@ -51,6 +77,10 @@ import type { TableSplitRequestRecord ,
   WorkflowCandidates,
   WorkflowSignPayload,
   SiteClosure,
+  RecipeLine,
+  RecipeSetup,
+  WasteEntry,
+  WasteOptions,
 } from "@/types/smartclean";
 import type { VerificationStep, buildAnswers as buildVerificationAnswers } from "@/domain/verification";
 import type {
@@ -1364,8 +1394,93 @@ export function getPrepOrders(accessToken: string) {
   return request<PrepState>("/table-service/prep", {}, accessToken);
 }
 
+export function startPrep(accessToken: string, ticketId: string) {
+  return request<PrepTicket>(`/table-service/prep/${ticketId}/start`, { method: "POST" }, accessToken);
+}
+
 export function markPrepReady(accessToken: string, ticketId: string) {
   return request<PrepTicket>(`/table-service/prep/${ticketId}/ready`, { method: "POST" }, accessToken);
+}
+
+export interface ItemsBody {
+  clientToken: string;
+  lines: { itemId: string; qty: number; optionIds: string[]; note?: string; course?: number; hold?: boolean }[];
+  guestId?: string;
+  rush?: boolean;
+  name?: string;
+}
+
+export function fireOrder(accessToken: string, orderId: string, course: number | null) {
+  return request<TableOrder>(`/table-service/orders/${orderId}/fire`, { method: "POST", body: JSON.stringify({ course }) }, accessToken);
+}
+
+export function getTakeawayOrders(accessToken: string, siteId: string) {
+  return request<TakeawayOrder[]>(`/pos/sites/${siteId}/takeaway`, {}, accessToken);
+}
+
+export function getRecipes(accessToken: string, siteId: string) {
+  return request<RecipeSetup>(`/table-service/sites/${siteId}/recipes`, {}, accessToken);
+}
+
+export function saveRecipeSettings(accessToken: string, siteId: string, body: { enabled: boolean; stations: Record<string, string | null> }) {
+  return request<RecipeSetup>(`/table-service/sites/${siteId}/recipes/settings`, { method: "PUT", body: JSON.stringify(body) }, accessToken);
+}
+
+export function saveRecipe(accessToken: string, itemId: string, lines: RecipeLine[]) {
+  return request<{ id: string }>(`/table-service/menu/items/${itemId}/recipe`, { method: "PUT", body: JSON.stringify({ lines }) }, accessToken);
+}
+
+export function getWasteOptions(accessToken: string, siteId: string) {
+  return request<WasteOptions>(`/table-service/sites/${siteId}/waste`, {}, accessToken);
+}
+
+export function logWaste(accessToken: string, siteId: string, entry: WasteEntry) {
+  return request<{ logged: boolean }>(`/table-service/sites/${siteId}/waste`, { method: "POST", body: JSON.stringify(entry) }, accessToken);
+}
+
+export function getTakeawayMenu(accessToken: string, siteId: string) {
+  return request<AddItemsMenu>(`/pos/sites/${siteId}/takeaway-menu`, {}, accessToken);
+}
+
+export function createTakeawayOrder(accessToken: string, siteId: string, body: ItemsBody) {
+  return request<TakeawayOrder>(`/pos/sites/${siteId}/takeaway`, { method: "POST", body: JSON.stringify(body) }, accessToken);
+}
+
+export function takeawayAction(accessToken: string, orderId: string, action: "add" | "close" | "cancel", body: ItemsBody | { method: string } | { reason: string }) {
+  return request<TakeawayOrder>(`/pos/takeaway/${orderId}/${action}`, { method: "POST", body: JSON.stringify(body) }, accessToken);
+}
+
+export function getCheckout(accessToken: string, kind: "table" | "takeaway", id: string) {
+  return request<CheckoutView>(`/pos/checkout/${kind}/${id}`, {}, accessToken);
+}
+
+export function checkoutAction(accessToken: string, kind: "table" | "takeaway", id: string, action: string, body: Record<string, unknown>) {
+  return request<CheckoutView>(`/pos/checkout/${kind}/${id}/${action}`, { method: "POST", body: JSON.stringify(body) }, accessToken);
+}
+
+export function getBills(accessToken: string, siteId: string, query: string) {
+  return request<BillSummary[]>(`/pos/sites/${siteId}/bills?q=${encodeURIComponent(query)}`, {}, accessToken);
+}
+
+export function getBill(accessToken: string, billId: string) {
+  return request<BillRecord>(`/pos/bills/${billId}`, {}, accessToken);
+}
+
+export function billAction(accessToken: string, billId: string, action: "printed" | "email" | "credit", body: Record<string, unknown>) {
+  return request<BillRecord>(`/pos/bills/${billId}/${action}`, { method: "POST", body: JSON.stringify(body) }, accessToken);
+}
+
+/** An order saved on the phone while there was no connection, sent as it was made. */
+export function sendQueuedOrder(accessToken: string, path: string, body: Record<string, unknown>) {
+  return request<unknown>(path, { method: "POST", body: JSON.stringify(body) }, accessToken);
+}
+
+export function getCash(accessToken: string, siteId: string) {
+  return request<CashState>(`/pos/sites/${siteId}/cash`, {}, accessToken);
+}
+
+export function cashAction(accessToken: string, siteId: string, action: string, body: Record<string, unknown>) {
+  return request<CashState>(`/pos/sites/${siteId}/cash/${action}`, { method: "POST", body: JSON.stringify(body) }, accessToken);
 }
 
 export function getAddItemsMenu(accessToken: string, sessionId: string) {
@@ -1375,7 +1490,7 @@ export function getAddItemsMenu(accessToken: string, sessionId: string) {
 export function addTableItems(
   accessToken: string,
   sessionId: string,
-  body: { clientToken: string; lines: { itemId: string; qty: number; optionIds: string[]; note?: string }[]; guestId?: string },
+  body: ItemsBody,
 ) {
   return request<TableOrder>(`/table-service/sessions/${sessionId}/orders`, { method: "POST", body: JSON.stringify(body) }, accessToken);
 }
@@ -3647,12 +3762,28 @@ export const listSiteBookings = (t: string, start: string, end: string, siteId?:
     t,
   );
 /** "mine" lists only the roles the signed-in manager looks after; "all" adds their extra roles. */
-export const listBookablePeople = (t: string, siteId: string, scope: "mine" | "all" = "mine") =>
-  request<{ id: string; name: string; role: string; inPrimary?: boolean }[]>(
-    `/schedule/people?siteId=${encodeURIComponent(siteId)}&scope=${scope}`,
+export const listBookablePeople = (
+  t: string,
+  siteId: string,
+  scope: "mine" | "all" = "mine",
+  /** With dates, each person lists the days in them they are on approved leave. */
+  range?: { start: string; end: string },
+) =>
+  request<{ id: string; name: string; role: string; inPrimary?: boolean; onLeaveDates?: string[] }[]>(
+    `/schedule/people?siteId=${encodeURIComponent(siteId)}&scope=${scope}${range ? `&start=${range.start}&end=${range.end}` : ""}`,
     {},
     t,
   );
+
+/** People at a site who work together: booking one books the others. */
+export const listStaffGroups = (t: string, siteId: string) =>
+  request<StaffGroup[]>(`/schedule/groups?siteId=${encodeURIComponent(siteId)}`, {}, t);
+export const createStaffGroup = (t: string, input: { siteId: string; name: string; userIds: string[] }) =>
+  request<StaffGroup>("/schedule/groups", { method: "POST", body: JSON.stringify(input) }, t);
+export const updateStaffGroup = (t: string, id: string, input: { name: string; userIds: string[] }) =>
+  request<StaffGroup>(`/schedule/groups/${id}`, { method: "PUT", body: JSON.stringify(input) }, t);
+export const deleteStaffGroup = (t: string, id: string) =>
+  request<void>(`/schedule/groups/${id}`, { method: "DELETE" }, t);
 /** Which staff roles a site manager or supervisor books at one site. mode "all" clears the limit. */
 export const setRoleScope = (
   t: string,
@@ -3685,7 +3816,8 @@ export const sendBookingBatch = (t: string, input: { siteId: string; entries: Bo
     skipped: { userId: string; userName: string; date: string; reason?: string }[];
     /** People booked who are not on the site's staff: allowed, but flagged. */
     offSite?: { userId: string; userName: string }[];
-  }>("/schedule/bookings/batch", { method: "POST", body: JSON.stringify(input) }, t);
+    // Partners in a group are already in the draft, so the server must not add back one taken out.
+  }>("/schedule/bookings/batch", { method: "POST", body: JSON.stringify({ ...input, withGroup: false }) }, t);
 export const bookStaff = (t: string, input: BookStaffInput) =>
   request<{
     created: StaffBooking[];
@@ -6288,4 +6420,366 @@ export const setDeliveryStatus = (token: string, id: string, input: DeliveryStat
     `/delivery/deliveries/${encodeURIComponent(id)}/status`,
     { method: "POST", body: JSON.stringify(input) },
     token,
+  );
+
+// Table reservations (the guest booking page is web only, like the other guest pages).
+export const listReservations = (token: string, siteId: string, date: string, q: string) =>
+  request<ReservationDay>(
+    `/reservations?siteId=${encodeURIComponent(siteId)}&date=${date}${q ? `&q=${encodeURIComponent(q)}` : ""}`,
+    {},
+    token,
+  );
+
+export const addReservation = (token: string, payload: NewStaffReservation) =>
+  request<Reservation>("/reservations", { method: "POST", body: JSON.stringify(payload) }, token);
+
+export const actOnReservation = (token: string, id: string, action: ReservationAction, reason: string) =>
+  request<Reservation>(
+    `/reservations/${encodeURIComponent(id)}/action`,
+    { method: "POST", body: JSON.stringify({ action, reason }) },
+    token,
+  );
+
+export const actOnPreorder = (token: string, id: string, action: PreorderAction, method: string) =>
+  request<Reservation>(
+    `/reservations/${encodeURIComponent(id)}/preorder/action`,
+    { method: "POST", body: JSON.stringify({ action, method }) },
+    token,
+  );
+
+export const listReservationRequests = (token: string, siteId: string) =>
+  request<{ items: Reservation[] }>(`/reservations/requests?siteId=${encodeURIComponent(siteId)}`, {}, token);
+
+export const getVenueSpaces = (token: string, siteId: string) =>
+  request<{ spaces: VenueSpace[] }>(`/reservations/venue/spaces?siteId=${encodeURIComponent(siteId)}`, {}, token);
+
+export const addVenueBooking = (token: string, payload: VenueFields & { siteId: string; confirmed: boolean }) =>
+  request<Reservation>("/reservations/venue", { method: "POST", body: JSON.stringify(payload) }, token);
+
+export const quoteReservation = (token: string, id: string, quote: VenueQuote) =>
+  request<Reservation>(
+    `/reservations/${encodeURIComponent(id)}/quote`,
+    { method: "POST", body: JSON.stringify(quote) },
+    token,
+  );
+
+export const recordReservationDeposit = (token: string, id: string, method: string) =>
+  request<Reservation>(
+    `/reservations/${encodeURIComponent(id)}/deposit`,
+    { method: "POST", body: JSON.stringify({ method }) },
+    token,
+  );
+
+export const moveReservation = (token: string, id: string, tableIds: string[]) =>
+  request<Reservation>(
+    `/reservations/${encodeURIComponent(id)}/tables`,
+    { method: "PUT", body: JSON.stringify({ tableIds }) },
+    token,
+  );
+
+export const getReservationTables = (
+  token: string,
+  query: { siteId: string; date: string; time: string; party: number; ignore?: string },
+) =>
+  request<{ tables: ReservationFreeTable[] }>(
+    `/reservations/tables?siteId=${encodeURIComponent(query.siteId)}&date=${query.date}&time=${encodeURIComponent(query.time)}&party=${query.party}${query.ignore ? `&ignore=${encodeURIComponent(query.ignore)}` : ""}`,
+    {},
+    token,
+  );
+
+export const getReservationSettings = (token: string, siteId: string) =>
+  request<ReservationSettings>(`/reservations/settings/${encodeURIComponent(siteId)}`, {}, token);
+
+export const saveReservationSettings = (
+  token: string,
+  siteId: string,
+  payload: {
+    onlineEnabled: boolean;
+    config: ReservationConfig;
+    tables: { id: string; bookable: boolean; capacity: number | null; minParty: number }[];
+  },
+) =>
+  request<ReservationSettings>(
+    `/reservations/settings/${encodeURIComponent(siteId)}`,
+    { method: "PUT", body: JSON.stringify(payload) },
+    token,
+  );
+
+export const getReservationFloor = (token: string, siteId: string, date: string, time: string) =>
+  request<ReservationFloor>(
+    `/reservations/floor?siteId=${encodeURIComponent(siteId)}&date=${date}&time=${encodeURIComponent(time)}`,
+    {},
+    token,
+  );
+
+export const getMyBookingLinks = (token: string) => request<MyBookingLinks>("/reservations/my-link", {}, token);
+
+/** The QR for a person's own booking link. Fetched as text, since an Image cannot send the token. */
+export async function getMyBookingQrSvg(token: string, siteId: string): Promise<string> {
+  const response = await fetch(`${API_BASE_URL}/reservations/my-link/qr.svg?siteId=${encodeURIComponent(siteId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) await throwForStatus(response);
+  return response.text();
+}
+
+export const getReferralReport = (token: string, siteId: string, from: string, to: string) =>
+  request<ReferralReport>(
+    `/reservations/referrals?siteId=${encodeURIComponent(siteId)}&from=${from}&to=${to}`,
+    {},
+    token,
+  );
+
+export const strikeReferral = (token: string, id: string, reason: string) =>
+  request<{ id: string; struck: boolean }>(
+    `/reservations/${encodeURIComponent(id)}/strike`,
+    { method: "POST", body: JSON.stringify({ reason }) },
+    token,
+  );
+
+export const listWaitlist = (token: string, siteId: string) =>
+  request<{ items: WaitlistEntry[] }>(`/reservations/waitlist?siteId=${encodeURIComponent(siteId)}`, {}, token);
+
+export const removeFromWaitlist = (token: string, id: string) =>
+  request<{ id: string }>(`/reservations/waitlist/${encodeURIComponent(id)}/remove`, { method: "POST" }, token);
+
+export const getGuestHistory = (token: string, id: string) =>
+  request<GuestHistory>(`/reservations/${encodeURIComponent(id)}/history`, {}, token);
+
+export const eraseReservationGuest = (token: string, id: string) =>
+  request<{ erased: number; upcoming: number }>(
+    `/reservations/${encodeURIComponent(id)}/erase`,
+    { method: "POST" },
+    token,
+  );
+
+export const getReservationAnalytics = (token: string, siteId: string, from: string, to: string) =>
+  request<ReservationAnalytics>(
+    `/reservations/analytics?siteId=${encodeURIComponent(siteId)}&from=${from}&to=${to}`,
+    {},
+    token,
+  );
+
+/** The printable poster with the booking QR code, as SVG text. */
+export async function getBookingPosterSvg(token: string, siteId: string): Promise<string> {
+  const response = await fetch(`${API_BASE_URL}/reservations/settings/${encodeURIComponent(siteId)}/poster.svg`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!response.ok) await throwForStatus(response);
+  return response.text();
+}
+
+export const getReservationCalendar = (token: string, siteId: string, from: string, to: string) =>
+  request<ReservationCalendar>(
+    `/reservations/calendar?siteId=${encodeURIComponent(siteId)}&from=${from}&to=${to}`,
+    {},
+    token,
+  );
+
+// ---- Platform: QR code analytics ----
+
+export type QrMeta = {
+  days: number;
+  /** The first day anything was recorded; nothing is known before it. */
+  trackingSince: string | null;
+  retentionDays: number;
+  /** True when part of the range comes from daily counts, so unique scanners cover less than the range. */
+  approximate: boolean;
+};
+export type QrPage<T> = QrMeta & { page: number; pageSize: number; total: number; items: T[] };
+export type QrCount = { label: string; count: number };
+export type QrDay = { day: string; scans: number; linkOpens?: number; refused?: number };
+export type QrOverview = QrMeta & {
+  scans: number;
+  previousScans: number;
+  change: number | null;
+  perDay: number;
+  uniqueScanners: number;
+  linkOpens: number;
+  refused: number;
+  successRate: number | null;
+  activeCodes: number;
+  activeOrganisations: number;
+  activeSites: number;
+  trend: QrDay[];
+  topKinds: { kind: string; scans: number }[];
+};
+export type QrRankRow = {
+  tenantId: string;
+  organisation: string;
+  event: boolean;
+  siteId?: string;
+  site?: string;
+  scans: number;
+  previousScans: number;
+  change: number | null;
+  perDay: number;
+  uniqueScanners: number;
+  linkOpens: number;
+  refused: number;
+  codes: number;
+  activeCodes: number;
+  perActiveCode: number | null;
+  topKind: string | null;
+  lastScan: string | null;
+};
+export type QrCategoryRow = {
+  kind: string;
+  scans: number;
+  share: number | null;
+  previousScans: number;
+  change: number | null;
+  perDay: number;
+  uniqueScanners: number;
+  guests: number;
+  staff: number;
+  customers: number;
+  converted: number;
+  conversionRate: number | null;
+  refused: number;
+  linkOpens: number;
+};
+export type QrCategories = QrMeta & {
+  items: QrCategoryRow[];
+  trend: { day: string; kind: string; scans: number }[];
+};
+export type QrCodeRow = {
+  ref: string;
+  kind: string;
+  label: string;
+  tenantId: string | null;
+  organisation: string | null;
+  siteId: string | null;
+  site: string | null;
+  scans: number;
+  linkOpens: number;
+  refused: number;
+  uniqueScanners: number;
+  lastScan: string;
+  perDay: number;
+};
+export type QrScanRow = {
+  id: string;
+  at: string;
+  kind: string;
+  label: string;
+  organisation: string | null;
+  site: string | null;
+  action: string;
+  outcome: string;
+  reason: string | null;
+  actor: string;
+  name: string | null;
+  role: string | null;
+  source: string;
+  viaQr: boolean;
+  offline: boolean;
+  country: string | null;
+  city: string | null;
+  browser: string | null;
+  os: string | null;
+  deviceClass: string | null;
+};
+export type QrCodeDetail = QrMeta & {
+  trend: QrDay[];
+  uniqueScanners: number;
+  outcomes: QrCount[];
+  actions: QrCount[];
+  actors: QrCount[];
+  devices: QrCount[];
+  recent: QrScanRow[];
+};
+export type QrCoverageItem = {
+  ref: string;
+  kind: string;
+  label: string;
+  organisation: string | null;
+  site: string | null;
+  status: "never" | "quiet";
+  lastScan: string | null;
+};
+export type QrCoverage = QrPage<QrCoverageItem> & {
+  quietAfterDays: number;
+  kinds: { kind: string; issued: number; scanned: number; never: number; quiet: number; coverage: number | null }[];
+};
+export type QrTimes = QrMeta & {
+  heatmap: number[][];
+  byHour: number[];
+  byWeekday: number[];
+  peakHour: number | null;
+  peakWeekday: number | null;
+};
+export type QrFailures = QrMeta & {
+  total: number;
+  reasons: QrCount[];
+  organisations: QrCount[];
+  sites: QrCount[];
+  codes: (QrCount & { kind: string; organisation: string | null })[];
+};
+export type QrAudience = QrMeta & {
+  geoAvailable: boolean;
+  total: number;
+  uniqueScanners: number;
+  newScanners: number;
+  returningScanners: number;
+  offline: number;
+  offlineShare: number | null;
+  actors: QrCount[];
+  sources: QrCount[];
+  devices: QrCount[];
+  systems: QrCount[];
+  browsers: QrCount[];
+  countries: QrCount[];
+  cities: QrCount[];
+};
+export type QrSettings = {
+  retentionDays: number;
+  options: number[];
+  geoAvailable: boolean;
+  rawEvents: number;
+  oldestEvent: string | null;
+};
+export type QrQuery = {
+  days: number;
+  tenantId?: string;
+  siteId?: string;
+  kind?: string;
+  q?: string;
+  status?: string;
+  outcome?: string;
+  page?: number;
+  pageSize?: number;
+};
+const qrQuery = (q: QrQuery) =>
+  new URLSearchParams(
+    Object.entries(q)
+      .filter(([, v]) => v !== undefined && v !== "")
+      .map(([k, v]) => [k, String(v)]),
+  ).toString();
+const qrGet = <T>(t: string, path: string, q: QrQuery) =>
+  request<T>(`/platform/qr/${path}?${qrQuery(q)}`, {}, t);
+export const getPlatformQrOverview = (t: string, q: QrQuery) => qrGet<QrOverview>(t, "overview", q);
+export const getPlatformQrOrganisations = (t: string, q: QrQuery) =>
+  qrGet<QrPage<QrRankRow>>(t, "organisations", q);
+export const getPlatformQrSites = (t: string, q: QrQuery) => qrGet<QrPage<QrRankRow>>(t, "sites", q);
+export const getPlatformQrCategories = (t: string, q: QrQuery) =>
+  qrGet<QrCategories>(t, "categories", q);
+export const getPlatformQrCodes = (t: string, q: QrQuery) => qrGet<QrPage<QrCodeRow>>(t, "codes", q);
+export const getPlatformQrCode = (t: string, kind: string, ref: string, q: QrQuery) =>
+  qrGet<QrCodeDetail>(t, `codes/${encodeURIComponent(kind)}/${encodeURIComponent(ref)}`, q);
+export const getPlatformQrCoverage = (t: string, q: QrQuery) => qrGet<QrCoverage>(t, "coverage", q);
+export const getPlatformQrTimes = (t: string, q: QrQuery) => qrGet<QrTimes>(t, "times", q);
+export const getPlatformQrFailures = (t: string, q: QrQuery) => qrGet<QrFailures>(t, "failures", q);
+export const getPlatformQrAudience = (t: string, q: QrQuery) => qrGet<QrAudience>(t, "audience", q);
+export const getPlatformQrEvents = (t: string, q: QrQuery) =>
+  qrGet<QrPage<QrScanRow>>(t, "events", q);
+/** A whole list, for the exports. */
+export const getPlatformQrExport = <T>(t: string, table: string, q: QrQuery) =>
+  qrGet<QrPage<T>>(t, `export/${table}`, { ...q, page: undefined, pageSize: undefined });
+export const getPlatformQrSettings = (t: string) => request<QrSettings>("/platform/qr/settings", {}, t);
+export const savePlatformQrSettings = (t: string, retentionDays: number) =>
+  request<QrSettings>(
+    "/platform/qr/settings",
+    { method: "PUT", body: JSON.stringify({ retentionDays }) },
+    t,
   );

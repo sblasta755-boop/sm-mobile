@@ -3,6 +3,150 @@
 Own versioning (not the store version in `app.json`): `MAJOR.MINOR.PATCH`. MAJOR = breaking change, MINOR = new feature, PATCH = fix or internal change.
 Newest first. One entry per piece of work.
 
+## 1.105.0 - 2026-12-29
+
+- Platform console: the QR codes screen is redesigned on every tab, with a clear empty state before the first scan, and sits with Notifications on the platform dashboard.
+
+## 1.104.0 - 2026-12-29
+
+- Reservations: tables can be switched on or off for guest booking from a new "Tables guests can book" button on the Floor view, with search, All on and All off. The Tables step in booking settings uses the same switches.
+
+## 1.103.0 - 2026-12-28
+### Added
+- Platform admin: a "QR codes" screen with the same figures and CSV, Excel and PDF exports as the web console. Needs backend 0.48.0.
+
+## 1.102.0 - 2026-12-28
+### Changed
+- Reservations: every view is visible in a grid, days are tapped from a week strip, the day's figures sit in one row and booking cards have larger buttons.
+
+## 1.101.0 - 2026-12-28
+### Added
+- Reservations: a "Calendar" view with a month of bookings above the chosen day's list. Needs backend 0.45.0.
+
+## 1.100.0 - 2026-12-28
+### Added
+- Schedule: staff groups, set up per site under "Book staff". Booking one person marks the others in the group too; removing or changing one asks whether the whole group should follow. The roster shows who works together. Needs backend 0.44.0.
+
+## 1.99.0 - 2026-12-28
+### Changed
+- Reservations screen redesigned to match the web: icon tabs, day arrows with totals, grouped bookings and clearer cards with "more" actions.
+
+## 1.98.0 - 2026-12-28
+### Added
+- Reservations: "Waiting list" and "Figures" views (CSV, Excel, PDF), guest history, erasing a guest, and closed days, waiting list, alerts, retention, QR poster and website button settings. Needs backend 0.43.0.
+
+## 1.97.0 - 2026-12-28
+### Added
+- Reservations: a "Requests" view, quoting, deposits, staff-entered venue bookings and "Venue bookings" settings. Needs backend 0.42.0.
+
+## 1.96.0 - 2026-12-28
+### Added
+- Reservations: pre-ordered food with its status and actions on booking cards, "running late", "Food ordering" settings and "Booking" tickets on the kitchen screen. Needs backend 0.41.0.
+
+## 1.95.0 - 2026-12-28
+### Added
+- Reservations: "My booking link" with QR code and share, and a "Staff links" report for managers with CSV, Excel and PDF export and striking a booking off. Needs backend 0.40.0.
+
+## 1.94.0 - 2026-12-28
+### Added
+- Reservations: a floor view of which tables are free, reserved or seated, whether a guest reconfirmed, reminder and no-show settings, and a warning when a waiter opens a booked table. Needs backend 0.39.0.
+
+## 1.93.0 - 2026-12-28
+### Added
+- Reservations: the day's bookings, search, approve and seat guests, new booking or walk-in, change table and booking settings, when the organisation has the module. Needs backend 0.38.0.
+
+## 1.92.1 - 2026-12-25
+### Fixed
+- Android back now closes the "Is this table clean?" question, the same as Wrong table.
+
+## 1.92.0 - 2026-12-25
+### Added
+- Wrong table, close it on the "Is this table clean?" question, for a table tapped or scanned by mistake.
+
+## 1.91.0 - 2026-12-25
+### Changed
+- Add items drops a dot into the basket button, as on the guest menu.
+- Printed receipts are laid out like the table service receipt.
+
+## 1.90.0 - 2026-12-25
+### Changed
+- Add items: the item view shows the picture, price and description, larger choices and quantity buttons, and the total on Add to basket.
+
+## 1.89.0 - 2026-12-25
+### Changed
+- Bills: cards grouped by day with how each was paid, a count and total of what is shown, and filters by payment method.
+
+## 1.88.0 - 2026-12-25
+### Changed
+- Home screens: prep, takeaway, bills and cash up are one row of buttons instead of a card each, with the number of waiting orders on Prep.
+
+## 1.87.1 - 2026-12-25
+### Fixed
+- Mine / Everyone shows on the Roster tab too, so supervisors can always get back to their own schedule.
+
+## 1.87.0 - 2026-12-25
+### Changed
+- Schedule layout: a lighter Mine / Everyone switch, icon tabs with a star on the starred one, a clearer empty state, and Book staff with Reports pinned at the bottom (on the calendar it books the picked day).
+
+## 1.86.0 - 2026-12-25
+### Changed
+- Prep orders redesigned: a summary of waiting, being made and longest wait; order counts on stations; tickets coloured by how long they have waited, with clearer items, status and actions.
+
+## 1.85.1 - 2026-12-25
+### Changed
+- New delivery: the pick-up address is a live place search (with Use my location), like the drop-off, instead of a plain text box.
+
+## 1.85.0 - 2026-12-25
+### Changed
+- Cash up: Z reports are cards, and X and Z reports lead with the main figures and group the rest in panels.
+
+## 1.84.0 - 2026-12-25
+### Changed
+- Taking payment shows the amount owed in large figures, payment types as icon tiles, and a clearer list of items with their options.
+
+## 1.83.0 - 2026-12-25
+### Changed
+- Takeaway order cards: large order number, time and who took it, a coloured kitchen status, item options and notes, and a larger total.
+
+## 1.82.0 - 2026-12-25
+### Added
+- Taking payment has a "Full amount" button and quick amounts for the cash handed over, shows which part is picked, and the record button shows the amount.
+
+## 1.81.0 - 2026-12-25
+### Changed
+- Adding items to a table or takeaway order shows picture tiles, with a count on each category.
+
+## 1.80.0 - 2026-12-25
+### Added
+- "Recipes" from the home screen for people who may change menu items: what each dish takes out of inventory, and the per-site switch.
+- "Log waste" on Prep orders.
+
+## 1.79.0 - 2026-12-25
+### Added
+- Table and takeaway orders taken without a connection are saved on the phone and sent when it returns, with a list of what has not gone yet.
+
+## 1.78.0 - 2026-12-24
+### Added
+- "Cash up" for managers: open a drawer, cash in and out, count and close, X report, close the day, and past Z reports.
+- Day reports share as CSV, Excel and PDF.
+
+## 1.77.0 - 2026-12-24
+### Added
+- Pay a table or takeaway order in parts and by several methods, with tips and change; discounts and comps.
+- Bills: search, print, email and, for managers, credit notes. Discounts show on the bill.
+- Manager PIN approval and the discount limit are web only; on the app a manager applies the discount on their own sign-in.
+
+## 1.76.0 - 2026-12-24
+### Added
+- Takeaway orders: take an order, add to it, take payment or cancel.
+- Courses, hold and rush when adding items; send held courses from a table's orders; prep orders show course and rush.
+- The till, PIN changes and terminal setup are web only, because the web app runs on every POS device and tablet.
+
+## 1.75.0 - 2026-12-24
+### Added
+- Prep orders: a "Start making" button and who is making it, two or three columns on a tablet, and the screen stays awake while the list is open (adds `expo-keep-awake`; needs a new store build).
+- Pairing a shared terminal, PIN sign-in and terminal setup are web only: the web app runs on every POS device and tablet.
+
 ## 1.74.0 - 2026-12-23
 ### Added
 - Phase 4, rider pool screens only (no logic yet): the pool settings card in delivery settings, an "Ask the rider pool" sheet on a waiting job, and a Pool tab for riders with sample offers and a statement, and a multi-step "Join the pool" application (no document upload, no ID number, no bank details). Everything is a preview with sample data and ends in "not available yet", through a stub in `domain/pool.ts`. The customer directory and the platform operator's applications list are web only, like the other customer and platform pages.

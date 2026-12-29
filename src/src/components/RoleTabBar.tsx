@@ -142,6 +142,11 @@ export function useRoleTabs(): Tab[] {
       const staffRole = resolveStaffRole(state.staffRoles, role);
       const hasTables =
         !!staffRole?.features.tables && !!state.tenant?.tableServiceEnabled;
+      // With no Tables tab, the front of house gets its bookings here.
+      const hasBookings =
+        !!staffRole?.features.tables &&
+        !state.tenant?.tableServiceEnabled &&
+        !!state.subscription?.modules?.includes("reservations");
       const hasCarWash =
         !!staffRole?.features.carWash &&
         !staffRole.features.tables &&
@@ -158,6 +163,9 @@ export function useRoleTabs(): Tab[] {
           : []),
         ...(hasTables
           ? [{ label: "Tables", to: "/tables", icon: "restaurant" } as Tab]
+          : []),
+        ...(hasBookings
+          ? [{ label: "Bookings", to: "/reservations", icon: "calendar-number" } as Tab]
           : []),
         ...(hasCarWash
           ? [{ label: "Car wash", to: "/wash", icon: "car" } as Tab]

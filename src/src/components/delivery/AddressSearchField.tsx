@@ -20,12 +20,16 @@ export function AddressSearchField({
   onChange,
   onPick,
   point,
+  label = "Address",
+  placeholder = "Start typing the address",
 }: {
   token: string;
   value: string;
   onChange: (text: string) => void;
   onPick: (hit: AddressHit) => void;
   point: { lat: number; lng: number } | null;
+  label?: string;
+  placeholder?: string;
 }) {
   useThemeVersion();
   const [results, setResults] = useState<AddressHit[]>([]);
@@ -83,7 +87,7 @@ export function AddressSearchField({
 
   return (
     <View style={styles.stack}>
-      <InputField label="Address" value={value} onChange={onChange} maxLength={300} placeholder="Start typing the address" />
+      <InputField label={label} value={value} onChange={onChange} maxLength={300} placeholder={placeholder} />
       {loading ? <ActivityIndicator color={colors.primary} /> : null}
       {results.length > 0 ? (
         <View style={styles.list}>

@@ -141,6 +141,19 @@ export default function PlatformDashboard() {
       </Pressable>
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="QR code analytics"
+        onPress={() => router.push("/platform-qr" as never)}
+        style={[styles.card, { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginBottom: spacing.md }]}
+      >
+        <Ionicons name="qr-code-outline" size={20} color={colors.primary} />
+        <View style={{ flex: 1 }}>
+          <Text style={styles.orgName}>QR codes</Text>
+          <Text style={styles.sub}>Scans by organisation, site and kind, and codes nobody uses</Text>
+        </View>
+        <Ionicons name="chevron-forward" size={18} color={colors.mutedForeground} />
+      </Pressable>
+      <Pressable
+        accessibilityRole="button"
         accessibilityLabel="Sign-in analytics"
         onPress={() => router.push("/platform-logins" as never)}
         style={[styles.card, { flexDirection: "row", alignItems: "center", gap: spacing.sm, marginBottom: spacing.md }]}

@@ -21,6 +21,10 @@ import { colors, radius, spacing, themedStyles, useThemeVersion } from "@/theme"
 export interface PlanRoom {
   location: Location;
   status?: LocationLiveStatus;
+  /** A colour of the caller's own, in place of the status colours. */
+  colour?: string;
+  /** Shown under the name. */
+  caption?: string;
 }
 
 /**
@@ -101,11 +105,11 @@ export function FloorPlanSvg({
             {imageUri ? (
               <SvgImage href={{ uri: imageUri }} x={0} y={0} width={VIEWBOX_UNITS} height={height} preserveAspectRatio="none" />
             ) : null}
-            {rooms.map(({ location, status }, index) => {
+            {rooms.map(({ location, status, colour: own, caption }, index) => {
               const box = boxFor(location, index);
               const outline = outlineOf(box);
               const value: LocationLiveStatusValue = status?.status ?? "no_data";
-              const colour = roomColour(value, colourMode, status?.lastCleanedAt, now);
+              const colour = own ?? roomColour(value, colourMode, status?.lastCleanedAt, now);
               const dim = focusStatus != null && focusStatus !== value;
               const selected = selectedId === location.id;
               const middle = centroidOf(outline);
@@ -119,7 +123,7 @@ export function FloorPlanSvg({
                 onPress: () => onSelect(location.id),
               };
               return (
-                <G key={location.id} accessibilityLabel={`${location.name}, ${value.replace(/_/g, " ")}`}>
+                <G key={location.id} accessibilityLabel={`${location.name}, ${caption ?? value.replace(/_/g, " ")}`}>
                   {box.points && box.points.length >= 3 ? (
                     <Polygon points={pointsAttr(outline, height)} {...common} />
                   ) : (
@@ -144,6 +148,18 @@ export function FloorPlanSvg({
                       pointerEvents="none"
                     >
                       {label}
+                    </SvgText>
+                  ) : null}
+                  {label && caption ? (
+                    <SvgText
+                      x={middle.x * VIEWBOX_UNITS}
+                      y={middle.y * height + fontSize * 1.5}
+                      fontSize={fontSize * 0.8}
+                      fill="#ffffff"
+                      textAnchor="middle"
+                      pointerEvents="none"
+                    >
+                      {caption}
                     </SvgText>
                   ) : null}
                   {value === "incident_open" && !dim ? (

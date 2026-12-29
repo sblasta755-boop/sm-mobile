@@ -41,6 +41,8 @@ export type DayTileData = {
   tone?: "good" | "bad" | "info" | "muted";
   label?: string;
   disabled?: boolean;
+  /** Dashed outline, e.g. "waiting for approval". */
+  dashed?: boolean;
 };
 
 const toneTint = (tone: NonNullable<DayTileData["tone"]>): string => {
@@ -246,6 +248,7 @@ function DayCell({
           outside && styles.outside,
           isToday &&
             !isSelected && { borderWidth: 2, borderColor: colors.primary },
+          t.dashed && !isSelected && { borderWidth: 1.5, borderStyle: "dashed", borderColor: colors.foreground },
           t.disabled && styles.disabled,
           pressed && styles.pressed,
         ]}

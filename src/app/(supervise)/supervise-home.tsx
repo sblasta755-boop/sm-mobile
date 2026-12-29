@@ -12,7 +12,7 @@ import { Card } from "@/components/Card";
 import { Button } from "@/components/Button";
 import { useMyProgress } from "@/components/ProgressCard";
 import { useUpcomingBooking } from "@/components/UpcomingBookingCard";
-import { PrepLink } from "@/components/PrepLink";
+import { OrderShortcuts } from "@/components/TakeawayLink";
 import { TodayCard } from "@/components/TodayCard";
 import { useLeaveOn } from "@/features/leave";
 import { useNoticeboardOn, useNoticesUnread } from "@/features/noticeboard";
@@ -55,6 +55,7 @@ export default function SuperviseHome() {
   const wayfindingOn = useHasModule("wayfinding");
   const labelsOn = useHasModule("labels");
   const carWashOn = useModules().has("car_wash");
+  const reservationsOn = useModules().has("reservations");
   const deliveryOn = useModules().has("delivery");
   const hasAttendance = useHasModule("attendance");
   const canScanClock = useHasCapability("qr_attendance");
@@ -126,7 +127,7 @@ export default function SuperviseHome() {
 
   return (
     <Screen title="Today">
-      <PrepLink />
+      <OrderShortcuts />
       <TodayCard showTasks={false} next={nextBooking} progress={progress} />
       <OnboardingShortcuts />
       {!noSites && hasAttendance && canScanClock && hasQr && (
@@ -242,6 +243,12 @@ export default function SuperviseHome() {
             : []),
           ...(labelsOn
             ? [{ key: "labels", label: "Print labels", icon: <Ionicons name="pricetag-outline" size={20} color={colors.primary} />, onPress: () => router.push("/labels" as never) }]
+            : []),
+          ...(reservationsOn
+            ? [
+                { key: "reservations", label: "Reservations", icon: <Ionicons name="calendar-number-outline" size={20} color={colors.primary} />, onPress: () => router.push("/reservations" as never) },
+                { key: "booking-link", label: "My booking link", icon: <Ionicons name="share-social-outline" size={20} color={colors.primary} />, onPress: () => router.push("/booking-link" as never) },
+              ]
             : []),
           ...(carWashOn
             ? [{ key: "car-wash", label: "Car wash", icon: <Ionicons name="car-outline" size={20} color={colors.primary} />, onPress: () => router.push("/car-wash" as never) }]

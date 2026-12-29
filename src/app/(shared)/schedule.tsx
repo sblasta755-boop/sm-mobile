@@ -14,14 +14,15 @@ import { appAlert } from "@/components/Dialog";
 import { NoticeChips } from "@/components/NoticeBits";
 import { listMyBookings, listSiteBookings, type StaffBooking } from "@/api/client";
 import { DraftBar } from "@/components/DraftBar";
-import { markDraft, useDrafts } from "@/features/rosterDraftStore";
+import { useDrafts } from "@/features/rosterDraftStore";
+import { stageSchedule } from "@/features/stageSchedule";
 import { addDays, bookingShifts, bookingTime, isPastDay, mondayOf, dateKey, dayHeading, groupByDay, mapsUrl, parseDateKey } from "@/domain/schedule";
 import { useCanBook, useScheduleOn } from "@/features/schedule";
 import { useCanPostNotices, useNoticeCalendar, useNoticeboardOn } from "@/features/noticeboard";
 import { useHomePath } from "@/features/roles";
 import { useSmartClean } from "@/features/store";
 import { useClosedDays } from "@/features/useClosedDays";
-import { colors, radius, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
+import { colors, radius, shadows, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
 const AHEAD_DAYS = 30;
 
@@ -100,17 +101,43 @@ export default function ScheduleScreen() {
   const closedOn = (day: string) => shut.allShut(viewSiteIds.length ? viewSiteIds : state.sites.filter((s) => s.active).map((s) => s.id), day);
   if (!on) return <Redirect href={homePath as never} />;
 
+  // The roster is everyone's. Choosing "Mine" from it goes to the person's own list.
+  const shownScope = view === "roster" ? "all" : scope;
+  const chooseScope = (next: "mine" | "all") => {
+    if (next === shownScope) return;
+    if (view === "roster") setView("list");
+    if (next !== scope) {
+      setBookings(null);
+      setScope(next);
+    }
+  };
+
+  // On the calendar the pinned button books the day that is picked, when that day can still be booked.
+  const bookDay = view === "calendar" && !isPastDay(pickedDay) && !closedOn(pickedDay) ? pickedDay : null;
+  const actions = canBook ? (
+    <>
+      <Button variant="outline" fullWidth={false} icon={<Ionicons name="document-text-outline" size={18} color={colors.foreground} />} onPress={() => router.push("/schedule-report" as never)}>
+        Reports
+      </Button>
+      <Button style={styles.book} fullWidth={false} icon={<Ionicons name="add" size={20} color={colors.primaryForeground} />} onPress={() => router.push((bookDay ? `/schedule-book?date=${bookDay}` : "/schedule-book") as never)}>
+        {bookDay ? `Book for ${parseDateKey(bookDay).toLocaleDateString("en-ZA", { weekday: "short", day: "numeric", month: "short" })}` : "Book staff"}
+      </Button>
+    </>
+  ) : undefined;
+
   // Removing a booking only marks it; the person is told when the schedules are sent.
-  const cancel = (b: StaffBooking) => {
-    markDraft(b.siteId, b.userId, b.date, {
-      kind: "cancel",
+  const cancel = async (b: StaffBooking) => {
+    const entry = {
+      kind: "cancel" as const,
       bookingId: b.id,
       userId: b.userId,
       userName: b.userName,
       date: b.date,
       label: b.shiftNames.length > 0 ? bookingShifts(b) : bookingTime(b),
-    });
-    appAlert("Marked to remove", `${b.userName} on ${dayHeading(b.date).toLowerCase()} is marked to be removed. Press Send schedules at the top to tell them.`);
+    };
+    const note = await stageSchedule(state.accessToken, b.siteId, [{ userId: b.userId, date: b.date, entry }]);
+    if (note === null) return;
+    appAlert("Marked to remove", `${b.userName} on ${dayHeading(b.date).toLowerCase()} is marked to be removed. ${note ? `${note} ` : ""}Press Send schedules at the top to tell them.`);
   };
 
   const renderCard = (b: StaffBooking) => (
@@ -119,7 +146,7 @@ export default function ScheduleScreen() {
       booking={b}
       showPerson={scope === "all"}
       pending={drafts[b.siteId]?.[`${b.userId}|${b.date}`]?.kind === "cancel" ? "removed" : drafts[b.siteId]?.[`${b.userId}|${b.date}`]?.kind === "update" ? "changed" : null}
-      onCancel={canBook && scope === "all" && !isPastDay(b.date) ? () => cancel(b) : undefined}
+      onCancel={canBook && scope === "all" && !isPastDay(b.date) ? () => void cancel(b) : undefined}
     />
   );
 
@@ -134,39 +161,46 @@ export default function ScheduleScreen() {
   };
 
   return (
-    <Screen title={scope === "all" ? "Schedule" : "My schedule"}>
+    <Screen title={shownScope === "all" ? "Schedule" : "My schedule"} footer={actions}>
       {canBook && (
-        <View style={styles.seg}>
-          {([["mine", "Mine"], ["all", "Everyone"]] as const).map(([k, label]) => (
-            <Pressable key={k} style={[styles.segItem, scope === k && styles.segOn]} onPress={() => { setBookings(null); setScope(k); }} accessibilityRole="button" accessibilityState={{ selected: scope === k }}>
-              <Text style={[styles.segText, scope === k && styles.segTextOn]}>{label}</Text>
+        <View style={styles.scope}>
+          {([["mine", "Mine", "person-outline"], ["all", "Everyone", "people-outline"]] as const).map(([k, label, icon]) => (
+            <Pressable key={k} style={[styles.scopeItem, shownScope === k && styles.scopeOn]} onPress={() => chooseScope(k)} accessibilityRole="button" accessibilityState={{ selected: shownScope === k }}>
+              <Ionicons name={icon} size={16} color={shownScope === k ? colors.primary : colors.mutedForeground} />
+              <Text style={[styles.scopeText, shownScope === k && styles.scopeTextOn]}>{label}</Text>
             </Pressable>
           ))}
         </View>
       )}
-      <View style={styles.seg}>
-        {([["list", "List", "list-outline"], ["calendar", "Calendar", "calendar-outline"], ["map", "Map", "map-outline"], ...(canBook ? [["roster", "Roster", "people-outline"] as const] : [])] as const).map(([k, label, icon]) => (
-          <Pressable key={k} style={[styles.segItem, view === k && styles.segOn]} onPress={() => setView(k)} accessibilityRole="button" accessibilityState={{ selected: view === k }}>
-            <Ionicons name={icon} size={16} color={view === k ? colors.white : colors.mutedForeground} />
-            <Text style={[styles.segText, view === k && styles.segTextOn]}>{label}</Text>
+      <View style={styles.tabs}>
+        {([["list", "List", "list-outline"], ["calendar", "Calendar", "calendar-outline"], ["map", "Map", "map-outline"], ...(canBook ? [["roster", "Roster", "grid-outline"] as const] : [])] as const).map(([k, label, icon]) => (
+          <Pressable key={k} style={[styles.tab, view === k && styles.tabOn]} onPress={() => setView(k)} accessibilityRole="tab" accessibilityLabel={siteView === k ? `${label}, starred` : label} accessibilityState={{ selected: view === k }}>
+            <Ionicons name={icon} size={20} color={view === k ? colors.primary : colors.mutedForeground} />
+            <View style={styles.tabLabel}>
+              <Text style={[styles.tabText, view === k && styles.tabTextOn]}>{label}</Text>
+              {siteView === k ? <Ionicons name="star" size={10} color={colors.warning} /> : null}
+            </View>
           </Pressable>
         ))}
       </View>
       {canBook && <DraftBar siteName={(id) => state.sites.find((x) => x.id === id)?.name ?? "this site"} onSent={() => void load()} />}
-      {canBook && <Button onPress={() => router.push("/schedule-book" as never)}>Book staff</Button>}
-      {canBook && (
-        <Button variant="outline" onPress={() => router.push("/schedule-report" as never)}>
-          Schedule reports
-        </Button>
-      )}
 
       {!bookings && view !== "roster" && <ActivityIndicator color={colors.primary} />}
       {bookings && view !== "calendar" && view !== "roster" && groups.length === 0 && (
-        <Card>
-          <Text style={styles.muted}>
+        <View style={styles.clear}>
+          <View style={styles.clearIcon}>
+            <Ionicons name="calendar-clear-outline" size={32} color={colors.primary} />
+          </View>
+          <Text style={styles.clearTitle}>{scope === "all" ? "No one is booked" : "Nothing booked"}</Text>
+          <Text style={styles.clearText}>
             {scope === "all" ? "No one is booked in the next 30 days." : "You are not booked for anything in the next 30 days."}
           </Text>
-        </Card>
+          {canBook && scope === "mine" ? (
+            <Button variant="ghost" fullWidth={false} onPress={() => { setBookings(null); setScope("all"); }}>
+              See everyone's schedule
+            </Button>
+          ) : null}
+        </View>
       )}
 
       {view === "roster" && canBook && <RosterView />}
@@ -226,7 +260,6 @@ export default function ScheduleScreen() {
           <Text style={styles.dayHeading}>{dayHeading(pickedDay)}</Text>
           <NoticeChips entries={notices.get(pickedDay)} onOpen={openNotice} />
           {closedOn(pickedDay) && <Text style={styles.muted}>{closedOn(pickedDay)}. Nothing can be booked on this day.</Text>}
-          {canBook && !isPastDay(pickedDay) && !closedOn(pickedDay) && <Button onPress={() => router.push(`/schedule-book?date=${pickedDay}` as never)}>Book staff on this day</Button>}
           {noticeboardOn && canPostNotice && !isPastDay(pickedDay) && (
             <Button
               variant="outline"
@@ -262,11 +295,22 @@ export default function ScheduleScreen() {
 const styles = themedStyles(() =>
   StyleSheet.create({
     muted: { fontSize: typography.small, color: colors.mutedForeground },
-    seg: { flexDirection: "row", borderWidth: 1, borderColor: colors.border, borderRadius: radius.md, padding: 2, marginBottom: spacing.sm },
-    segItem: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: spacing.sm, borderRadius: radius.sm },
-    segOn: { backgroundColor: colors.primary },
-    segText: { fontSize: typography.small, fontWeight: "700", color: colors.mutedForeground },
-    segTextOn: { color: colors.white },
+    scope: { flexDirection: "row", padding: 4, marginBottom: spacing.sm, borderRadius: radius.round, backgroundColor: colors.muted },
+    scopeItem: { flex: 1, minHeight: 40, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, borderRadius: radius.round },
+    scopeOn: { backgroundColor: colors.card, ...shadows.card },
+    scopeText: { fontSize: typography.body, fontWeight: "700", color: colors.mutedForeground },
+    scopeTextOn: { color: colors.foreground },
+    tabs: { flexDirection: "row", marginBottom: spacing.md, borderBottomWidth: 1, borderBottomColor: colors.border },
+    tab: { flex: 1, minHeight: 56, alignItems: "center", justifyContent: "center", gap: 4, borderBottomWidth: 3, borderBottomColor: "transparent" },
+    tabOn: { borderBottomColor: colors.primary },
+    tabLabel: { flexDirection: "row", alignItems: "center", gap: 3 },
+    tabText: { fontSize: typography.small, fontWeight: "700", color: colors.mutedForeground },
+    tabTextOn: { color: colors.primary },
+    book: { flex: 1 },
+    clear: { alignItems: "center", gap: spacing.sm, paddingVertical: spacing.xxl, paddingHorizontal: spacing.lg },
+    clearIcon: { width: 72, height: 72, alignItems: "center", justifyContent: "center", borderRadius: radius.round, backgroundColor: colors.muted },
+    clearTitle: { fontSize: typography.h2, fontWeight: "800", color: colors.foreground },
+    clearText: { fontSize: typography.body, textAlign: "center", color: colors.mutedForeground },
     chips: { gap: spacing.sm, paddingVertical: spacing.sm },
     chip: { paddingHorizontal: spacing.md, paddingVertical: spacing.sm, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
     chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },

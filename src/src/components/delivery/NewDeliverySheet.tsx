@@ -179,7 +179,15 @@ export function NewDeliverySheet({
             <InputField label="Reference (order number)" value={reference} onChange={setReference} maxLength={60} />
             <InputField label="What is being delivered" value={items} onChange={setItems} maxLength={300} />
             <InputField label="Collect from" value={pickupName} onChange={setPickupName} maxLength={120} />
-            <InputField label="Pick-up address" value={pickupAddress} onChange={setPickupAddress} maxLength={300} />
+            <AddressSearchField
+              token={token}
+              label="Pick-up address"
+              placeholder="Search for the pick-up place"
+              value={pickupAddress}
+              onChange={setPickupAddress}
+              point={null}
+              onPick={(hit) => setPickupAddress(hit.displayName)}
+            />
             <InputField label="Pick-up phone" value={pickupContact} onChange={setPickupContact} keyboard="phone-pad" maxLength={60} />
           </>
         ) : null}

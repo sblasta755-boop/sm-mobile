@@ -28,6 +28,7 @@ export function useManagerOverviewData() {
   const wayfindingOn = useHasModule("wayfinding");
   const labelsOn = useHasModule("labels");
   const carWashOn = useModules().has("car_wash");
+  const reservationsOn = useModules().has("reservations");
   const deliveryOn = useModules().has("delivery");
   const layoutOn = useHasModule("site_layout");
   // Opt-in module: only once bootstrap says it is on (useHasModule would fail open). Any role may verify an order.
@@ -76,6 +77,12 @@ export function useManagerOverviewData() {
     ...(leaveOn ? [{ key: "leave", label: "Leave", icon: "airplane-outline" as Glyph, to: "/leave" }] : []),
     ...(canOpenStock ? [{ key: "stock", label: "Stock", icon: "cube-outline" as Glyph, to: "/stock" }] : []),
     ...(labelsOn ? [{ key: "labels", label: "Print labels", icon: "pricetag-outline" as Glyph, to: "/labels" }] : []),
+    ...(reservationsOn
+      ? [
+          { key: "reservations", label: "Reservations", icon: "calendar-number-outline" as Glyph, to: "/reservations" },
+          { key: "booking-link", label: "My booking link", icon: "share-social-outline" as Glyph, to: "/booking-link" },
+        ]
+      : []),
     ...(carWashOn ? [{ key: "car-wash", label: "Car wash", icon: "car-outline" as Glyph, to: "/car-wash" }] : []),
     ...(deliveryOn ? [{ key: "delivery", label: "Deliveries", icon: "bicycle-outline" as Glyph, to: "/delivery" }] : []),
     ...(wayfindingOn

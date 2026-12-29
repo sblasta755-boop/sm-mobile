@@ -18,7 +18,9 @@ import { MonthTiles, monthTitle } from "@/components/MonthCalendar";
 import type { StockShift } from "@/types/smartclean";
 import { addDays, bookingTime, dateKey, daysBetween, isPastDay } from "@/domain/schedule";
 import { hoursLabel, updateEntry } from "@/domain/rosterDraft";
-import { markDraft } from "@/features/rosterDraftStore";
+import { stageSchedule } from "@/features/stageSchedule";
+import { StaffGroups } from "@/components/StaffGroups";
+import type { StageItem } from "@/domain/staffGroups";
 import {
   actionFor,
   buttonLabel,
@@ -97,7 +99,7 @@ export default function ScheduleBookScreen() {
   const [shifts, setShifts] = useState<StockShift[]>([]);
   const [shiftsVersion, setShiftsVersion] = useState(0);
   const [instructions, setInstructions] = useState("");
-  const [busy] = useState(false);
+  const [busy, setBusy] = useState(false);
   // Three steps: who, when, then the shift and details with a recap.
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
@@ -246,16 +248,19 @@ export default function ScheduleBookScreen() {
   const labelOf = (b: StaffBooking) => (b.shiftNames.length > 0 ? b.shiftNames.join(" + ") : bookingTime(b));
 
   // Adds, changes and removals are only marked; they go out, one message per person, from the bar on the schedule.
-  const submit = () => {
+  const submit = async () => {
     const hoursNow = { shiftIds: hoursBody.shiftIds ?? [], startTime: hoursBody.startTime ?? null, endTime: hoursBody.endTime ?? null };
+    const items: StageItem[] = [];
     let adds = 0;
     let changes = 0;
     if (split.toBook > 0) {
       for (const userId of split.newPeople) {
         for (const date of dates) {
           if (existing.some((b) => b.userId === userId && b.date === date)) continue;
-          markDraft(siteId, userId, date, {
-            kind: "add", userId, userName: nameOf(userId), date, hours: hoursNow, instructions, label: hoursLabel(hoursNow, shiftNames),
+          items.push({
+            userId,
+            date,
+            entry: { kind: "add", userId, userName: nameOf(userId), date, hours: hoursNow, instructions, label: hoursLabel(hoursNow, shiftNames) },
           });
           adds += 1;
         }
@@ -271,23 +276,32 @@ export default function ScheduleBookScreen() {
           patched ? hoursLabel(patched, shiftNames) : labelOf(b),
         );
         if (entry) {
-          markDraft(siteId, b.userId, b.date, entry);
+          items.push({ userId: b.userId, date: b.date, entry });
           changes += 1;
         }
       }
     }
     const bits = [adds ? `${adds} to book` : null, changes ? `${changes} to update` : null].filter(Boolean);
-    appAlert("Added to the schedule", `${bits.join(" and ") || "Nothing new to mark"}. Press Send schedules on the schedule screen when you are sure.`, [
+    setBusy(true);
+    const note = await stageSchedule(state.accessToken, siteId, items);
+    setBusy(false);
+    if (note === null) return;
+    appAlert("Added to the schedule", `${bits.join(" and ") || "Nothing new to mark"}. ${note ? `${note} ` : ""}Press Send schedules on the schedule screen when you are sure.`, [
       { text: "OK", onPress: () => router.back() },
     ]);
   };
 
-  const cancelChosen = () => {
+  const cancelChosen = async () => {
     const targets = existing.filter((b) => picked.includes(b.userId) && dates.includes(b.date));
-    for (const b of targets) {
-      markDraft(siteId, b.userId, b.date, { kind: "cancel", bookingId: b.id, userId: b.userId, userName: b.userName, date: b.date, label: labelOf(b) });
-    }
-    appAlert("Marked to remove", `${targets.length} ${targets.length === 1 ? "booking" : "bookings"} marked to be removed. Press Send schedules on the schedule screen to tell everyone.`, [
+    setBusy(true);
+    const note = await stageSchedule(
+      state.accessToken,
+      siteId,
+      targets.map((b) => ({ userId: b.userId, date: b.date, entry: { kind: "cancel", bookingId: b.id, userId: b.userId, userName: b.userName, date: b.date, label: labelOf(b) } })),
+    );
+    setBusy(false);
+    if (note === null) return;
+    appAlert("Marked to remove", `${targets.length} ${targets.length === 1 ? "booking" : "bookings"} marked to be removed. ${note ? `${note} ` : ""}Press Send schedules on the schedule screen to tell everyone.`, [
       { text: "OK", onPress: () => router.back() },
     ]);
   };
@@ -761,7 +775,7 @@ export default function ScheduleBookScreen() {
             {split.toChange > 0 && (
               <Pressable
                 accessibilityRole="button"
-                onPress={cancelChosen}
+                onPress={() => void cancelChosen()}
                 disabled={busy}
               >
                 <Text style={styles.danger}>
@@ -790,7 +804,7 @@ export default function ScheduleBookScreen() {
         <>
           <Button
             disabled={busy || !canContinue || action === "none" || !timesOk}
-            onPress={submit}
+            onPress={() => void submit()}
           >
             {buttonLabel(action)}
           </Button>
@@ -804,6 +818,9 @@ export default function ScheduleBookScreen() {
           siteId={siteId}
           onSaved={() => setShiftsVersion((v) => v + 1)}
         />
+      </View>
+      <View style={styles.setup}>
+        <StaffGroups siteId={siteId} />
       </View>
       <View style={styles.setup}>
         <Pressable accessibilityRole="button" onPress={() => router.push("/operations-settings" as never)}>

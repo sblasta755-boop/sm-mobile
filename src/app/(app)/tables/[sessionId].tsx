@@ -16,6 +16,7 @@ import {
   acknowledgeTableRequest,
   acknowledgeTableRequestsOfKind,
   attendTableSession,
+  endTableSession,
   presentTableSessionBill,
   claimTableSession,
   confirmTableSessionClean,
@@ -171,6 +172,20 @@ export default function TableSessionDetailScreen() {
     [state.accessToken, session, act],
   );
 
+  // Tapped or scanned the wrong table: close it again, without a cleaning task.
+  const wrongTable = useCallback(async () => {
+    if (!state.accessToken || !session) return;
+    setConfirmingClean(true);
+    try {
+      if (await act(() => endTableSession(state.accessToken as string, session.id, { reason: "duplicate_or_error" }))) {
+        setCleanPromptOpen(false);
+        router.replace("/tables");
+      }
+    } finally {
+      setConfirmingClean(false);
+    }
+  }, [state.accessToken, session, act]);
+
   const doSnooze = useCallback(async () => {
     if (!state.accessToken || !session || !snoozeNote.trim()) return;
     setSnoozing(true);
@@ -208,6 +223,7 @@ export default function TableSessionDetailScreen() {
         takeoverNote: takeoverNote || undefined,
       });
       if (result.claimed && result.session) {
+        if (result.reservationNotice) appAlert("This table is booked", result.reservationNotice);
         router.replace({
           pathname: "/tables/[sessionId]",
           params: {
@@ -556,7 +572,13 @@ export default function TableSessionDetailScreen() {
       {/* Clean-confirmation prompt - shown right after a fresh claim or
           a completed takeover, per TableSessionController.claim's
           cleaningConfirmationRequired flag. */}
-      <Modal visible={cleanPromptOpen} transparent animationType="fade">
+      <Modal
+        visible={cleanPromptOpen}
+        transparent
+        animationType="fade"
+        // Android back does what "Wrong table" does, as closing the question does on the web.
+        onRequestClose={() => !confirmingClean && void wrongTable()}
+      >
         <View style={styles.modalBackdrop}>
           <Card style={styles.modalCard}>
             <Text style={styles.title}>Is this table clean?</Text>
@@ -574,6 +596,9 @@ export default function TableSessionDetailScreen() {
                 No, needs cleaning
               </Button>
             </View>
+            <Button variant="ghost" loading={confirmingClean} onPress={wrongTable}>
+              Wrong table, close it
+            </Button>
           </Card>
         </View>
       </Modal>

@@ -20,6 +20,10 @@ export interface CartLine {
   optionNames: string[];
   note: string;
   unitMinor: number;
+  /** 1 starters, 2 mains, 3 desserts. */
+  course?: number;
+  /** On the bill, but not sent to the kitchen until fired. */
+  hold?: boolean;
 }
 
 /** Can it be ordered now: not sold out, and not outside the days and hours of a special. */
@@ -81,7 +85,29 @@ export function toggleChoice(group: Group, picked: string[], id: string): string
 }
 
 export const toOrderLines = (cart: CartLine[]) =>
-  cart.map((l) => ({ itemId: l.itemId, qty: l.qty, optionIds: l.optionIds, note: l.note || undefined }));
+  cart.map((l) => ({
+    itemId: l.itemId,
+    qty: l.qty,
+    optionIds: l.optionIds,
+    note: l.note || undefined,
+    ...(l.course ? { course: l.course } : {}),
+    ...(l.hold ? { hold: true } : {}),
+  }));
+
+export const COURSE_NAMES: Record<number, string> = { 1: "Starters", 2: "Mains", 3: "Desserts" };
+
+/** The choices offered for when a line is made, as one value: "" now, "2" mains now, "h2" mains held. */
+export const TIMINGS: [string, string][] = [
+  ["", "Send now"],
+  ["1", "Starter"],
+  ["2", "Main"],
+  ["3", "Dessert"],
+  ["h2", "Hold: main"],
+  ["h3", "Hold: dessert"],
+];
+export const timingOf = (line: CartLine) => `${line.hold ? "h" : ""}${line.course ?? ""}`;
+export const setTiming = (cart: CartLine[], key: string, value: string): CartLine[] =>
+  cart.map((l) => (l.key === key ? { ...l, hold: value.startsWith("h"), course: Number(value.replace("h", "")) || undefined } : l));
 
 /** One per basket: sending the same basket again (a retry, a double tap) is one order on the server. */
 export const newClientToken = () => `staff-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;

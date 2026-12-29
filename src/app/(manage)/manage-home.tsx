@@ -1,4 +1,4 @@
-import { PrepLink } from "@/components/PrepLink";
+import { OrderShortcuts } from "@/components/TakeawayLink";
 import { LeaderboardLink } from "@/components/LeaderboardLink";
 import { useEffect, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -295,7 +295,7 @@ export default function ManageHome() {
   if (customOn) {
     return (
       <Screen title="Overview">
-        <PrepLink />
+        <OrderShortcuts />
         <LeaderboardLink />
         {home.locked ? (
           <View style={[styles.chip, styles.chipLocked]}>
@@ -323,7 +323,7 @@ export default function ManageHome() {
 
   return (
     <Screen title="Overview">
-      <PrepLink />
+      <OrderShortcuts />
       {cards.some((c) => c.id === "summary" && c.visible) ? null : <LeaderboardLink />}
       {home.canCustomise ? (
         home.locked ? (

@@ -1,3 +1,6 @@
+import { appAlert } from "@/components/Dialog";
+import { Button } from "@/components/Button";
+import { useModules } from "@/features/modules";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { router } from "expo-router";
 import { AccessibilityInfo, ActivityIndicator, Animated, Pressable, RefreshControl, StyleSheet, Text, View } from "react-native";
@@ -33,6 +36,7 @@ const TABLES_POLL_MS = 20_000;
 // the (supervise) group's own list screens (a Card per row, pull to
 // refresh) rather than inventing a new list pattern.
 export default function TablesScreen() {
+  const reservationsOn = useModules().has("reservations");
   useThemeVersion(); // re-render with the new colours when the theme changes
   const { state } = useSmartClean();
   const [sessions, setSessions] = useState<TableSession[]>([]);
@@ -104,6 +108,7 @@ export default function TablesScreen() {
           return;
         }
         if (result.claimed && result.session) {
+          if (result.reservationNotice) appAlert("This table is booked", result.reservationNotice);
           await load();
           router.push({
             pathname: "/tables/[sessionId]",
@@ -140,6 +145,11 @@ export default function TablesScreen() {
 
   return (
     <Screen title="My Tables">
+      {reservationsOn && (
+        <Button variant="outline" onPress={() => router.push("/reservations" as never)}>
+          Reservations
+        </Button>
+      )}
       {waitingOrders.length > 0 && <WaitingOrders orders={waitingOrders} />}
       <Pressable
         accessibilityRole="button"

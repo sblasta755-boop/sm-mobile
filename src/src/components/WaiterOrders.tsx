@@ -5,9 +5,13 @@ import Svg, { Path } from "react-native-svg";
 import { AddItemsSheet } from "@/components/AddItemsSheet";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { CheckoutSheet } from "@/components/CheckoutSheet";
 import { appAlert } from "@/components/Dialog";
+import { useModules } from "@/features/modules";
+import { enqueueOrder } from "@/features/orderQueue";
+import { COURSE_NAMES } from "@/features/staffCart";
 import { useSmartClean } from "@/features/store";
-import { decideTableOrder, getSessionOrders, voidTableOrderLine } from "@/api/client";
+import { decideTableOrder, fireOrder, getSessionOrders, voidTableOrderLine } from "@/api/client";
 import type { TableOrder, TableOrderLineDecision, TableSessionOrders } from "@/types/smartclean";
 import { colors, radius, shadows, spacing, typography, themedStyles, useThemeVersion } from "@/theme";
 
@@ -37,13 +41,15 @@ interface Draft {
 export function WaiterOrders({ sessionId, ended, readOnly = false, tableName }: { sessionId: string; ended: boolean; /** Management looking at the table: orders are shown, not actioned. */ readOnly?: boolean; tableName?: string }) {
   const locked = ended || readOnly;
   useThemeVersion();
-  const { state } = useSmartClean();
+  const { state, currentUser } = useSmartClean();
   const token = state.accessToken;
   const [data, setData] = useState<TableSessionOrders | null>(null);
   const [busy, setBusy] = useState(false);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [declining, setDeclining] = useState<TableOrder | null>(null);
   const [adding, setAdding] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const takesPayment = useModules().has("pos");
   const [reason, setReason] = useState("");
 
   const load = useCallback(async () => {
@@ -113,6 +119,15 @@ export function WaiterOrders({ sessionId, ended, readOnly = false, tableName }: 
             tableName={tableName}
             money={money}
             visible={adding}
+            saveForLater={(body) =>
+              enqueueOrder({
+                id: body.clientToken,
+                userId: currentUser!.id,
+                label: `Order for ${tableName ?? "a table"}`,
+                path: `/table-service/sessions/${sessionId}/add-items`,
+                body: { ...body },
+              })
+            }
             onClose={() => setAdding(false)}
             onAdded={() => void load()}
           />
@@ -156,6 +171,7 @@ export function WaiterOrders({ sessionId, ended, readOnly = false, tableName }: 
                           {line.name}
                           {line.options.length > 0 ? ` (${line.options.join(", ")})` : ""}
                         </Text>
+                        {line.held ? <Text style={styles.warn}>Held</Text> : null}
                         {line.note ? <Text style={styles.hint}>Note: {line.note}</Text> : null}
                         {line.status === "accepted" && line.qtyAccepted < line.qty ? <Text style={styles.warn}>Only {line.qtyAccepted} confirmed</Text> : null}
                       </View>
@@ -174,6 +190,13 @@ export function WaiterOrders({ sessionId, ended, readOnly = false, tableName }: 
                     </View>
                   ))}
                 </View>
+                {!locked
+                  ? [...new Set(order.lines.filter((l) => l.held).map((l) => l.course ?? null))].map((course) => (
+                      <Button key={course ?? 0} loading={busy} onPress={async () => { if (token) await run(() => fireOrder(token, order.id, course)); }}>
+                        {`Send ${course ? COURSE_NAMES[course].toLowerCase() : "held items"}`}
+                      </Button>
+                    ))
+                  : null}
                 {(order.stations?.length ?? 0) > 0 || (order.unsent ?? 0) > 0 ? (
                   <View>
                     {order.stations?.map((s) => (
@@ -211,6 +234,27 @@ export function WaiterOrders({ sessionId, ended, readOnly = false, tableName }: 
       {bill && (bill.lines.length > 0 || bill.pendingCount > 0) && (
         <ReceiptPaper bill={bill} m={m} tableName={tableName} />
       )}
+
+      {takesPayment && !ended && token && (bill?.lines.length ?? 0) > 0 ? (
+        <Button variant="outline" onPress={() => setPaying(true)}>
+          Pay and discounts
+        </Button>
+      ) : null}
+      {paying && token ? (
+        <CheckoutSheet
+          token={token}
+          kind="table"
+          id={sessionId}
+          onClose={() => {
+            setPaying(false);
+            void load();
+          }}
+          onPaid={() => {
+            setPaying(false);
+            void load();
+          }}
+        />
+      ) : null}
 
       <Modal visible={draft !== null} transparent animationType="slide" onRequestClose={() => setDraft(null)}>
         <View style={styles.backdrop}>
@@ -378,6 +422,7 @@ function ReceiptPaper({ bill, m, tableName }: { bill: NonNullable<TableSessionOr
 
         <View style={{ gap: 4 }}>
           <ReceiptRow label={`Subtotal (${count} item${count === 1 ? "" : "s"})`} value={m(t.subtotal)} />
+          {t.discount ? <ReceiptRow label="Discount" value={`-${m(t.discount)}`} /> : null}
           {t.service > 0 && <ReceiptRow label={`Service ${bill.serviceChargeBp / 100}%`} value={m(t.service)} />}
           {bill.vatRateBp > 0 && <ReceiptRow label={`VAT ${bill.vatRateBp / 100}%${bill.pricesIncludeVat ? " incl." : ""}`} value={m(t.vat)} />}
         </View>
